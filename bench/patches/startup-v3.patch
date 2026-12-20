@@ -1,0 +1,380 @@
+--- a/bench/peers/experimental-v3.tsx
++++ /dev/null
+@@ -1,31 +0,0 @@
+-const candidates=import.meta.glob("./experimental-v3-dist/index.js");
+-const load=candidates["./experimental-v3-dist/index.js"];
+-if(!load)throw Error("Build the archived benchmark source before selecting this arm (see BENCH-REPRODUCTION.md).");
+-const {VirtualList}=await load();
+-import { RowText, type Row, type Ready } from "./shared";
+-export function renderList(rows: Row[], ready: Ready) {
+-  let handle;
+-  return (
+-    <VirtualList
+-      id="viewport"
+-      class="viewport"
+-      label="Scroll specimen"
+-      items={rows}
+-      key={(r) => r.id}
+-      mode="window"
+-      placement="spacer"
+-      budget={16}
+-      text={(r) => r.text}
+-      estimator="coarse"
+-      execution="main"
+-      font="14px Arial"
+-      lineHeight={20}
+-      paddingX={24}
+-      paddingY={24}
+-      onReady={(h) => (handle = h)}
+-      onEstimatesSettled={() => ready(() => handle.stats())}
+-    >
+-      {(item) => <RowText text={item().text} />}
+-    </VirtualList>
+-  );
+-}
+--- a/bench/peers/main.tsx
++++ b/bench/peers/main.tsx
+@@ -16,10 +16,8 @@
+   {
+     native: () => import("./native"),
+     own: () => import("./own"),
+-    "after-paint": () => import("./after-paint"),
+     "no-text": () => import("./no-text"),
+     previous: () => import("./previous"),
+-    v3: () => import("./experimental-v3"),
+     auto: () => import("./auto"),
+     tanstack: () => import("./tanstack"),
+     virtua: () => import("./virtua-adapter"),
+--- a/bench/peers/previous.tsx
++++ b/bench/peers/previous.tsx
+@@ -1,7 +1,4 @@
+-const candidates=import.meta.glob("./reference-dist/index.js");
+-const load=candidates["./reference-dist/index.js"];
+-if(!load)throw Error("Build the archived benchmark source before selecting this arm (see BENCH-REPRODUCTION.md).");
+-const {VirtualList}=await load();
++import { VirtualList } from "./reference-dist/index.js";
+ import { RowText, type Row, type Ready } from "./shared";
+ export function renderList(rows: Row[], ready: Ready) {
+   let handle;
+--- a/bench/peers/run.mjs
++++ b/bench/peers/run.mjs
+@@ -10,7 +10,7 @@
+ const root = dirname(fileURLToPath(import.meta.url)),
+   build = resolve(root, "build");
+ const resultFile = resolve(process.argv[2] || root + "/results.json");
+-const names = (process.env.MODES||"own,native,tanstack,virtua").split(","),
++const names = (process.env.MODES||"previous,own,no-text,native,tanstack,virtua").split(","),
+   countList = (process.env.COUNTS || "40,80,1000,5000").split(",").map(Number);
+ const repeats = Number(process.env.REPEATS || 3),
+   frames = Number(process.env.FRAMES || 32),
+@@ -35,8 +35,6 @@
+   content,
+   viewport,
+   complete: false,
+-  modes:names,
+-  host:{cpu:(await import("node:os")).cpus()[0]?.model},
+   provenance: JSON.parse(files["/provenance.json"]),
+   versions: Object.fromEntries(
+     Object.entries(
+@@ -56,7 +54,6 @@
+   memory: {},
+   trace: {},
+   integrity: {},
+-  earlyInput: [],
+ };
+ const mime = {
+   ".html": "text/html",
+@@ -185,15 +182,6 @@
+       const a=row.getBoundingClientRect(),b=view.getBoundingClientRect();
+       if(a.width>0&&a.height>0&&a.bottom>b.top&&a.top<b.bottom){
+         window.firstVisibleRow=performance.now();
+-        if(new URLSearchParams(location.search).has("early")){
+-          const begin=performance.now(),readyBefore=!!window.lab?.ready;
+-          view.scrollTop=180;
+-          requestAnimationFrame(()=>requestAnimationFrame(()=>{
+-            const vr=view.getBoundingClientRect();
+-            const top=[...view.querySelectorAll("[data-vrow]")].find(el=>{const r=el.getBoundingClientRect();return r.top<=vr.top+2 && r.bottom>vr.top+2;});
+-            window.earlyResult={elapsed:performance.now()-begin,readyBefore,readyAtSample:!!window.lab?.ready,scrollTop:view.scrollTop,row:top?Number(top.dataset.index):null};
+-          }));
+-        }
+         requestAnimationFrame(()=>{window.firstVisibleOpportunity=performance.now()});
+       }
+     }
+@@ -343,16 +331,10 @@
+       throw Error("Native fixture did not render all records");
+     await ctx.close();
+   }
+-  const balanced=process.env.BALANCED==="1"?shuffle(countList.flatMap(count=>names.map(impl=>({count,impl})))):null;
+   for (let rep = 1; rep <= repeats; rep++) {
+-    let cases;
+-    if(balanced){
+-      const offset=Math.floor((rep-1)/2)%balanced.length;
+-      cases=[...balanced.slice(offset),...balanced.slice(0,offset)];
+-      if(rep%2===0)cases.reverse();
+-    }else{
+-      cases=shuffle(countList.flatMap(count=>names.map(impl=>({impl,count}))));
+-    }
++    const cases = shuffle(
++      countList.flatMap((count) => names.map((impl) => ({ impl, count }))),
++    );
+     let i = 0;
+     for (const { impl, count } of cases) {
+       const ctx = await chrome.newContext({ viewport, deviceScaleFactor: 1 });
+@@ -424,14 +406,6 @@
+             });
+           }
+         }
+-        if(process.env.EARLY==="1"&&count===countList.at(-1)){
+-          const early=await ctx.newPage();
+-          try{
+-            await early.goto(src(impl,count)+"&early=1",{waitUntil:"domcontentloaded"});
+-            await early.waitForFunction(()=>window.earlyResult!==undefined);
+-            report.earlyInput.push({rep,impl,count,...await early.evaluate(()=>window.earlyResult)});
+-          }finally{await early.close();}
+-        }
+         if (rep === 1) {
+           const t = trajectory(oracle.extent, frames),
+             key = impl + ":" + count;
+--- a/src/VirtualList.tsx
++++ b/src/VirtualList.tsx
+@@ -11,9 +11,9 @@
+   type Accessor,
+ } from "solid-js";
+ import { HeightIndex } from "./engine.js";
+-import type { EstimateKind } from "./estimate.js";
++import { estimateBatch, type EstimateKind } from "./estimate.js";
+ 
+-import { createCoarseEstimator } from "./coarse.js";
++import { createCoarseEstimator } from "./estimate-core.js";
+ 
+ type Key = string | number;
+ export interface ListStats {
+@@ -246,11 +246,8 @@
+     if(active && Math.abs(nextY-y)>.5) viewport.scrollTop=nextY;
+   }
+   function reconcile(next: readonly T[]) {
+-    const previousLookup = lookup,
+-      prevItems = items,
+-      previous = measured,
+-      ks = next.map(props.key),
+-      byKey = new Map(ks.map((k, i) => [k, i]));
++    const previousLookup=lookup,prevItems=items,previous=measured,byKey=new Map<Key,number>(),ks=new Array<Key>(next.length);
++    for(let i=0;i<next.length;i++){const key=props.key(next[i]!);ks[i]=key;byKey.set(key,i);}
+     const pinned = focus();
+     if (
+       active &&
+@@ -266,17 +263,11 @@
+     mutate(() => {
+       measured = new Map();
+       const hint = finite(props.estimate, 48);
+-      tree = new HeightIndex(
+-        ks.map((k, i) => {
+-          const p = previousLookup.get(k),
+-            h = previous.get(k);
+-          if (p !== undefined && h !== undefined && next[i] === prevItems[p]) {
+-            measured.set(k, h);
+-            return h;
+-          }
+-          return hint;
+-        }),
+-      );
++      tree=previous.size===0?new HeightIndex(next.length,hint):new HeightIndex(ks.map((k,i)=>{
++        const p=previousLookup.get(k),h=previous.get(k);
++        if(p!==undefined&&h!==undefined&&next[i]===prevItems[p]){measured.set(k,h);return h;}
++        return hint;
++      }));
+       keys = ks;
+       items = next;
+       lookup = byKey;
+@@ -288,7 +279,7 @@
+   // Prop-driven changes invalidate an in-flight batch even if keys remain the same.
+   createEffect(
+     on(
+-      () => Array.from(props.items),
++      () => props.items.slice(),
+       (rows) => {
+         reconcile(rows);
+         if (active) startEstimates();
+@@ -326,7 +317,6 @@
+       props.onEstimatesSettled?.();return;
+     }
+     (async () => {
+-      const {estimateBatch}=await import("./estimate.js");
+       for (let start = 0; start < rows.length; start += 192) {
+         if (ac.signal.aborted) return;
+         const segment = rows.slice(start, start + 192).map(text);
+@@ -402,7 +392,7 @@
+     height = viewport.clientHeight;
+     mutate(() => {
+       measured.clear();
+-      tree = new HeightIndex(keys.map(() => finite(props.estimate, 48)));
++      tree = new HeightIndex(keys.length, finite(props.estimate,48));
+       resetGeometry();
+     });
+     sampleMounted();
+@@ -412,41 +402,38 @@
+     const w = viewport.clientWidth,
+       h = viewport.clientHeight;
+     if (!w || !h) return;
+-    if (w !== width) {
++    if (width===0) {
++      // First layout: the seed tree already exists. Observe mounted DOM normally
++      // instead of forcing synchronous reads and replacing the same seed twice.
++      width=w;height=h;pulse();startEstimates();
++    } else if (w !== width) {
+       invalidate();
+     } else if (h !== height) {
+       height = h;
+       pulse();
+     }
+   }
+-  let localRange:[number,number]=[0,0],localEpoch=-1,lastNative=false;
+-  let previousKeys:Key[]=[],lastPinned:Key|undefined, lastRequestedBudget:number|undefined,lastOverscan:number|undefined;
++  let localRange:[number,number]=[0,0], localBudget=0,localEpoch=-1,lastNative=false;
+   const renderKeys=createMemo<Key[]>(()=>{
+-    const epoch=geo(), pinned=focus(), mode=props.mode??"window",native=fullDOM();
+-    const requested=props.budget, overscan=props.overscan;
+-    const policyChanged=lastMode!==mode||lastNative!==native||requested!==lastRequestedBudget||overscan!==lastOverscan;
++    const epoch=geo(),pos=scroll(),pinned=focus(),mode=props.mode??"window", budget=budgetAt(pos);
++    const native=fullDOM(), policyChanged=lastMode!==mode||lastNative!==native;
+     if(lastMode!==mode){visited.clear();lastMode=mode;}
+-    lastNative=native;lastRequestedBudget=requested;lastOverscan=overscan;
++    lastNative=native;
+     if(policyChanged){previousRange=[0,0];changed();}
+     let [first,end]=localRange;
+-    if(native){
+-      if(!policyChanged&&lastPinned===pinned&&epoch===localEpoch)return previousKeys;
+-      first=0;end=keys.length;
+-    }else{
+-      const pos=scroll();
+-      const reusable=epoch===localEpoch&&!policyChanged&&!planner&&mode==="window"&&first<end&&
+-        (first===0||tree.offset(first+1)<=pos)&&
+-        (end===tree.length||tree.offset(end-1)>=Math.min(tree.total,pos+height));
+-      if(reusable && pinned===lastPinned)return previousKeys;
+-      if(!reusable){[first,end]=viewportRange(pos,budgetAt(pos));}
+-    }
+-    localEpoch=epoch;localRange=[first,end];lastPinned=pinned;
++    if(native){first=0;end=keys.length;}
++    else if(policyChanged||planner||mode==="append"||epoch!==localEpoch||budget!==localBudget||first>=end||
++      (first>0&&tree.offset(first+1)>pos)||
++      (end<tree.length&&tree.offset(end-1)<Math.min(tree.total,pos+height))){
++      [first,end]=viewportRange(pos,budget);
++    }
++    localEpoch=epoch;localBudget=budget;localRange=[first,end];
+     let selected=keys.slice(first,end);
+     if(mode==="append"){for(const k of selected)visited.add(k);selected=[...visited];}
+     if(pinned!==undefined&&lookup.has(pinned)&&!selected.includes(pinned))selected.push(pinned);
+     if(mode==="append"||pinned!==undefined)selected.sort((a,b)=>lookup.get(a)!-lookup.get(b)!);
+     metrics.peakMounted=Math.max(metrics.peakMounted,selected.length);
+-    return previousKeys=selected;
++    return selected;
+   },[],{equals:equalKeys});
+   const firstOffset=()=>{geo();const key=renderKeys()[0];return key===undefined?0:rowOffset(lookup.get(key)!);};
+   const gaps=createMemo(()=>{
+--- a/src/coarse.ts
++++ /dev/null
+@@ -1,24 +0,0 @@
+-import type { EstimateSettings } from "./estimate-core.js";
+-
+-export function createCoarseEstimator(width:number,settings:EstimateSettings) {
+-  const size=+(settings.font.match(/(\d+(?:\.\d+)?)px/)?.[1]??16);
+-  const average=Math.max(1,size*.53);
+-  // One linear scan; no normalization buffer, split array or per-row font parse.
+-  return (text:string)=>{
+-    if(!text.includes("\n")&&!text.includes("\r"))return Math.max(1,Math.ceil(text.length*average/width))*settings.lineHeight+settings.padding;
+-    let lines=0,start=0,lastBreak=-1;
+-    for(let i=0;i<text.length;i++){
+-      const c=text.charCodeAt(i);
+-      if(c!==10&&c!==13)continue;
+-      lines+=Math.max(1,Math.ceil(((i-start)*average)/width));
+-      if(c===13&&text.charCodeAt(i+1)===10)i++;
+-      start=i+1;lastBreak=i;
+-    }
+-    if(lastBreak!==text.length-1||text.length===0)lines+=Math.max(1,Math.ceil(((text.length-start)*average)/width));
+-    return Math.max(1,lines)*settings.lineHeight+settings.padding;
+-  };
+-}
+-export function estimateCoarse(text:string,width:number,settings:EstimateSettings):number {
+-  return createCoarseEstimator(width,settings)(text);
+-}
+-
+--- a/src/engine.ts
++++ b/src/engine.ts
+@@ -9,23 +9,27 @@
+   private readonly topBit: number;
+   private sum: number;
+ 
+-  constructor(heights: readonly number[]) {
+-    this.length = heights.length;
++  constructor(heights: readonly number[] | number, initialHeight=48) {
++    this.length = typeof heights === 'number' ? (Number.isFinite(heights)?Math.min(0x7ffffffe,Math.max(0,Math.trunc(heights))):0) : heights.length;
+     this.sizes = new Float64Array(this.length);
+     this.tree = new Float64Array(this.length + 1);
+-    let sum = 0;
+-    for (let i = 1; i <= this.length; i++) {
+-      const size = validHeight(heights[i - 1]!);
+-      this.sizes[i - 1] = size;
+-      this.tree[i] = this.tree[i]! + size;
+-      const parent = i + (i & -i);
+-      if (parent <= this.length)
+-        this.tree[parent] = this.tree[parent]! + this.tree[i]!;
+-      sum += size;
++    let sum=0;
++    if(typeof heights==="number"){
++      const size=validHeight(initialHeight);
++      this.sizes.fill(size);
++      for(let i=1;i<=this.length;i++)this.tree[i]=(i&-i)*size;
++      sum=this.length*size;
++    }else{
++      for(let i=1;i<=this.length;i++){
++        const size=validHeight(heights[i-1]!);
++        this.sizes[i-1]=size;this.tree[i]=this.tree[i]!+size;
++        const parent=i+(i&-i);
++        if(parent<=this.length)this.tree[parent]=this.tree[parent]!+this.tree[i]!;
++        sum+=size;
++      }
+     }
+-    this.sum = sum;
+-    this.topBit =
+-      this.length === 0 ? 0 : 2 ** Math.floor(Math.log2(this.length));
++    this.sum=sum;
++    this.topBit=this.length===0?0:2**Math.floor(Math.log2(this.length));
+   }
+ 
+   get total(): number {
+--- a/src/estimate-core.ts
++++ b/src/estimate-core.ts
+@@ -1,5 +1,3 @@
+-import { createCoarseEstimator } from "./coarse.js";
+-export {createCoarseEstimator, estimateCoarse} from "./coarse.js";
+ export type EstimateKind = "coarse" | "canvas" | "pretext";
+ export interface EstimateSettings {
+   kind: EstimateKind;
+@@ -42,6 +40,27 @@
+   return ctx;
+ }
+ 
++export function createCoarseEstimator(width:number,settings:EstimateSettings) {
++  const size=+(settings.font.match(/(\d+(?:\.\d+)?)px/)?.[1]??16);
++  const average=Math.max(1,size*.53);
++  // One linear scan; no normalization buffer, split array or per-row font parse.
++  return (text:string)=>{
++    if(!text.includes("\n")&&!text.includes("\r"))return Math.max(1,Math.ceil(text.length*average/width))*settings.lineHeight+settings.padding;
++    let lines=0,start=0,lastBreak=-1;
++    for(let i=0;i<text.length;i++){
++      const c=text.charCodeAt(i);
++      if(c!==10&&c!==13)continue;
++      lines+=Math.max(1,Math.ceil(((i-start)*average)/width));
++      if(c===13&&text.charCodeAt(i+1)===10)i++;
++      start=i+1;lastBreak=i;
++    }
++    if(lastBreak!==text.length-1||text.length===0)lines+=Math.max(1,Math.ceil(((text.length-start)*average)/width));
++    return Math.max(1,lines)*settings.lineHeight+settings.padding;
++  };
++}
++export function estimateCoarse(text:string,width:number,settings:EstimateSettings):number {
++  return createCoarseEstimator(width,settings)(text);
++}
+ 
+ const graphemes =
+   typeof Intl.Segmenter === "function"

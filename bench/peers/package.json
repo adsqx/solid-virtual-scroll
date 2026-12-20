@@ -1,0 +1,16 @@
+{
+  "name": "solid-scroll-comparison",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@tanstack/solid-virtual": "3.14.4",
+    "virtua": "0.55.0",
+    "solid-js": "1.9.21"
+  },
+  "scripts": {
+    "build": "vite build --config ./vite.config.mjs",
+    "bench": "node run.mjs",
+    "report": "node report.mjs"
+  }
+}

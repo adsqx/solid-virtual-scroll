@@ -1,0 +1,402 @@
+--- a/bench/peers/experimental-v3.tsx
++++ /dev/null
+@@ -1,31 +0,0 @@
+-const candidates=import.meta.glob("./experimental-v3-dist/index.js");
+-const load=candidates["./experimental-v3-dist/index.js"];
+-if(!load)throw Error("Build the archived benchmark source before selecting this arm (see BENCH-REPRODUCTION.md).");
+-const {VirtualList}=await load();
+-import { RowText, type Row, type Ready } from "./shared";
+-export function renderList(rows: Row[], ready: Ready) {
+-  let handle;
+-  return (
+-    <VirtualList
+-      id="viewport"
+-      class="viewport"
+-      label="Scroll specimen"
+-      items={rows}
+-      key={(r) => r.id}
+-      mode="window"
+-      placement="spacer"
+-      budget={16}
+-      text={(r) => r.text}
+-      estimator="coarse"
+-      execution="main"
+-      font="14px Arial"
+-      lineHeight={20}
+-      paddingX={24}
+-      paddingY={24}
+-      onReady={(h) => (handle = h)}
+-      onEstimatesSettled={() => ready(() => handle.stats())}
+-    >
+-      {(item) => <RowText text={item().text} />}
+-    </VirtualList>
+-  );
+-}
+--- a/bench/peers/main.tsx
++++ b/bench/peers/main.tsx
+@@ -16,10 +16,7 @@
+   {
+     native: () => import("./native"),
+     own: () => import("./own"),
+-    "after-paint": () => import("./after-paint"),
+-    "no-text": () => import("./no-text"),
+     previous: () => import("./previous"),
+-    v3: () => import("./experimental-v3"),
+     auto: () => import("./auto"),
+     tanstack: () => import("./tanstack"),
+     virtua: () => import("./virtua-adapter"),
+--- a/bench/peers/previous.tsx
++++ b/bench/peers/previous.tsx
+@@ -1,7 +1,4 @@
+-const candidates=import.meta.glob("./reference-dist/index.js");
+-const load=candidates["./reference-dist/index.js"];
+-if(!load)throw Error("Build the archived benchmark source before selecting this arm (see BENCH-REPRODUCTION.md).");
+-const {VirtualList}=await load();
++import { VirtualList } from "./reference-dist/index.js";
+ import { RowText, type Row, type Ready } from "./shared";
+ export function renderList(rows: Row[], ready: Ready) {
+   let handle;
+--- a/bench/peers/run.mjs
++++ b/bench/peers/run.mjs
+@@ -10,7 +10,7 @@
+ const root = dirname(fileURLToPath(import.meta.url)),
+   build = resolve(root, "build");
+ const resultFile = resolve(process.argv[2] || root + "/results.json");
+-const names = (process.env.MODES||"own,native,tanstack,virtua").split(","),
++const names = (process.env.MODES||"previous,own,auto,native,tanstack,virtua").split(","),
+   countList = (process.env.COUNTS || "40,80,1000,5000").split(",").map(Number);
+ const repeats = Number(process.env.REPEATS || 3),
+   frames = Number(process.env.FRAMES || 32),
+@@ -35,8 +35,6 @@
+   content,
+   viewport,
+   complete: false,
+-  modes:names,
+-  host:{cpu:(await import("node:os")).cpus()[0]?.model},
+   provenance: JSON.parse(files["/provenance.json"]),
+   versions: Object.fromEntries(
+     Object.entries(
+@@ -56,7 +54,6 @@
+   memory: {},
+   trace: {},
+   integrity: {},
+-  earlyInput: [],
+ };
+ const mime = {
+   ".html": "text/html",
+@@ -178,39 +175,25 @@
+       for (const t of l.getEntries())
+         window.benchTasks.push([t.startTime, t.duration]);
+     }).observe({ type: "longtask", buffered: true });
+-  document.addEventListener("DOMContentLoaded",()=>requestAnimationFrame(function test(){
+-    const view=document.querySelector("#viewport");
+-    const row=view?.querySelector('[data-vrow][data-index="0"]');
+-    if(!window.firstVisibleRow&&row&&row.textContent.startsWith("0001")){
+-      const a=row.getBoundingClientRect(),b=view.getBoundingClientRect();
+-      if(a.width>0&&a.height>0&&a.bottom>b.top&&a.top<b.bottom){
+-        window.firstVisibleRow=performance.now();
+-        if(new URLSearchParams(location.search).has("early")){
+-          const begin=performance.now(),readyBefore=!!window.lab?.ready;
+-          view.scrollTop=180;
+-          requestAnimationFrame(()=>requestAnimationFrame(()=>{
+-            const vr=view.getBoundingClientRect();
+-            const top=[...view.querySelectorAll("[data-vrow]")].find(el=>{const r=el.getBoundingClientRect();return r.top<=vr.top+2 && r.bottom>vr.top+2;});
+-            window.earlyResult={elapsed:performance.now()-begin,readyBefore,readyAtSample:!!window.lab?.ready,scrollTop:view.scrollTop,row:top?Number(top.dataset.index):null};
+-          }));
+-        }
+-        requestAnimationFrame(()=>{window.firstVisibleOpportunity=performance.now()});
+-      }
+-    }
+-    if(!window.readyTs&&window.lab?.ready&&row){
+-      requestAnimationFrame(()=>{window.readyTs=performance.now()});
+-    }
+-    if(!window.firstVisibleOpportunity||!window.readyTs)requestAnimationFrame(test);
+-  }),{once:true});
+-
++  document.addEventListener(
++    "DOMContentLoaded",
++    () =>
++      requestAnimationFrame(function test() {
++        if (
++          window.lab?.ready &&
++          document.querySelector("#viewport [data-vrow]")
++        )
++          requestAnimationFrame(() => (window.readyTs = performance.now()));
++        else requestAnimationFrame(test);
++      }),
++    { once: true },
++  );
+ }
+ async function go(page, impl, n) {
+   await page.goto(src(impl, n), { waitUntil: "domcontentloaded" });
+-  await page.waitForFunction(() => window.readyTs > 0 && window.firstVisibleOpportunity > 0, {}, { timeout: 10000 });
++  await page.waitForFunction(() => window.readyTs > 0, {}, { timeout: 10000 });
+   return page.evaluate(() => ({
+     readyMs: window.readyTs,
+-    firstVisibleMs: window.firstVisibleRow,
+-    firstVisibleOpportunityMs: window.firstVisibleOpportunity,
+     fcp:
+       performance.getEntriesByName("first-contentful-paint")[0]?.startTime ??
+       null,
+@@ -241,20 +224,14 @@
+     return { start, end, intervals };
+   }, targets);
+ }
+-async function inspect(page, targets,oracle) {
+-  return page.evaluate(async ({ts,oracle}) => {
++async function inspect(page, targets) {
++  return page.evaluate(async (ts) => {
+     const v = document.querySelector("#viewport"),
+       counts = [],
+       blank = [],
+       hashErr = [];
+     let maxClamp = 0,
+-      settledBlank = 0,
+-      compared=0,exactPixelRow=0,indexAbsSum=0,maxIndexDeviation=0,requestedPixel=0;
+-    const expected=(pixel)=>{
+-      let low=0,high=oracle.bottoms.length;
+-      while(low<high){const mid=(low+high)>>>1;if(oracle.bottoms[mid]<=pixel)low=mid+1;else high=mid;}
+-      return Math.min(oracle.bottoms.length-1,low);
+-    };
++      settledBlank = 0;
+     const vr = v.getBoundingClientRect(),
+       at = [0.04, 0.5, 0.96];
+     const take = () => {
+@@ -262,17 +239,13 @@
+         x = vr.left + Math.min(50, v.clientWidth / 2);
+       // Some scroll engines intentionally disable hit testing during motion.
+       // Test actual row geometry/visibility; pointer-events:none is not a blank frame.
+-      const hits=at.map(f=>vr.top+f*v.clientHeight).map(y=>({y,seen:false,idx:-1}));
++      const hits=at.map(f=>vr.top+f*v.clientHeight).map(y=>({y,seen:false}));
+       for(const row of r){
+         const rect=row.getBoundingClientRect();
+         if(rect.bottom<=vr.top||rect.top>=vr.bottom||rect.left>x||rect.right<=x)continue;
+         const css=getComputedStyle(row);
+         if(css.visibility!=="visible"||css.display==="none"||css.opacity==="0")continue;
+-        for(const h of hits)if(h.y>=rect.top&&h.y<rect.bottom){h.seen=true;h.idx=Number(row.dataset.index);}
+-      }
+-      for(const h of hits)if(h.seen){
+-        const nativeIndex=expected(Math.min(oracle.extent,requestedPixel)+h.y-vr.top);
+-        const delta=Math.abs(h.idx-nativeIndex);compared++;exactPixelRow+=Number(delta===0);indexAbsSum+=delta;maxIndexDeviation=Math.max(maxIndexDeviation,delta);
++        for(const h of hits)if(h.y>=rect.top&&h.y<rect.bottom)h.seen=true;
+       }
+       const missing=hits.filter(h=>!h.seen).length;
+       counts.push(r.length);
+@@ -287,7 +260,7 @@
+       return missing;
+     };
+     for (const t of ts) {
+-      requestedPixel=t;v.scrollTop = t;
++      v.scrollTop = t;
+       maxClamp = Math.max(maxClamp, Math.abs(v.scrollTop - t));
+       await new Promise((r) => requestAnimationFrame(r));
+       take();
+@@ -296,13 +269,7 @@
+       requestAnimationFrame(() => requestAnimationFrame(r)),
+     );
+     settledBlank = take();
+-    for(let i=0;i<5;i++){v.scrollTop=v.scrollHeight;await new Promise(r=>requestAnimationFrame(r));}
+-    const bottom=v.getBoundingClientRect().bottom;
+-    const last=[...v.querySelectorAll("[data-vrow]")].findLast(row=>{const b=row.getBoundingClientRect();return b.top<bottom&&b.bottom>bottom-v.clientHeight;});
+     return {
+-      compared,exactPixelRow,indexAbsSum,maxIndexDeviation,
+-      endIndex:last?Number(last.dataset.index):null,endExpected:oracle.bottoms.length-1,
+-
+       frames: blank.length,
+       minRows: Math.min(...counts),
+       peakRows: Math.max(...counts),
+@@ -312,7 +279,7 @@
+       maxClamp,
+       indexTextMismatches: hashErr.length,
+     };
+-  }, {ts:targets,oracle});
++  }, targets);
+ }
+ async function save() {
+   await mkdir(dirname(resultFile), { recursive: true });
+@@ -329,7 +296,6 @@
+         rr = [...e.querySelectorAll("[data-vrow]")];
+       return {
+         extent: e.scrollHeight - e.clientHeight,
+-        bottoms:rr.map(n=>n.getBoundingClientRect().bottom-e.getBoundingClientRect().top),
+         width: e.clientWidth,
+         height: e.clientHeight,
+         rows: rr.length,
+@@ -343,16 +309,10 @@
+       throw Error("Native fixture did not render all records");
+     await ctx.close();
+   }
+-  const balanced=process.env.BALANCED==="1"?shuffle(countList.flatMap(count=>names.map(impl=>({count,impl})))):null;
+   for (let rep = 1; rep <= repeats; rep++) {
+-    let cases;
+-    if(balanced){
+-      const offset=Math.floor((rep-1)/2)%balanced.length;
+-      cases=[...balanced.slice(offset),...balanced.slice(0,offset)];
+-      if(rep%2===0)cases.reverse();
+-    }else{
+-      cases=shuffle(countList.flatMap(count=>names.map(impl=>({impl,count}))));
+-    }
++    const cases = shuffle(
++      countList.flatMap((count) => names.map((impl) => ({ impl, count }))),
++    );
+     let i = 0;
+     for (const { impl, count } of cases) {
+       const ctx = await chrome.newContext({ viewport, deviceScaleFactor: 1 });
+@@ -424,18 +384,10 @@
+             });
+           }
+         }
+-        if(process.env.EARLY==="1"&&count===countList.at(-1)){
+-          const early=await ctx.newPage();
+-          try{
+-            await early.goto(src(impl,count)+"&early=1",{waitUntil:"domcontentloaded"});
+-            await early.waitForFunction(()=>window.earlyResult!==undefined);
+-            report.earlyInput.push({rep,impl,count,...await early.evaluate(()=>window.earlyResult)});
+-          }finally{await early.close();}
+-        }
+         if (rep === 1) {
+           const t = trajectory(oracle.extent, frames),
+             key = impl + ":" + count;
+-          report.integrity[key] = await inspect(page, t, oracle);
++          report.integrity[key] = await inspect(page, t);
+           if (
+             report.integrity[key].settledBlank ||
+             report.integrity[key].indexTextMismatches
+--- a/src/VirtualList.tsx
++++ b/src/VirtualList.tsx
+@@ -11,9 +11,9 @@
+   type Accessor,
+ } from "solid-js";
+ import { HeightIndex } from "./engine.js";
+-import type { EstimateKind } from "./estimate.js";
++import { estimateBatch, type EstimateKind } from "./estimate.js";
+ 
+-import { createCoarseEstimator } from "./coarse.js";
++import { createCoarseEstimator } from "./estimate-core.js";
+ 
+ type Key = string | number;
+ export interface ListStats {
+@@ -111,7 +111,7 @@
+     geometryMs: 0,
+   };
+   const pulse = () => bumpGeo((x) => x + 1);
+-  const fullDOM=()=>props.mode==="auto"&&(data(),items.length<=finite(props.nativeThreshold,40));
++  const fullDOM=()=>props.mode==="auto"&&items.length<=finite(props.nativeThreshold,40);
+   const budgetAt=(pos:number)=>{
+     if(props.budget!==undefined)return Math.max(1,finite(props.budget,16));
+     const [a,b]=tree.range(pos,height,0);
+@@ -326,7 +326,6 @@
+       props.onEstimatesSettled?.();return;
+     }
+     (async () => {
+-      const {estimateBatch}=await import("./estimate.js");
+       for (let start = 0; start < rows.length; start += 192) {
+         if (ac.signal.aborted) return;
+         const segment = rows.slice(start, start + 192).map(text);
+@@ -419,34 +418,24 @@
+       pulse();
+     }
+   }
+-  let localRange:[number,number]=[0,0],localEpoch=-1,lastNative=false;
+-  let previousKeys:Key[]=[],lastPinned:Key|undefined, lastRequestedBudget:number|undefined,lastOverscan:number|undefined;
++  let localRange:[number,number]=[0,0], localBudget=0,localEpoch=-1;
+   const renderKeys=createMemo<Key[]>(()=>{
+-    const epoch=geo(), pinned=focus(), mode=props.mode??"window",native=fullDOM();
+-    const requested=props.budget, overscan=props.overscan;
+-    const policyChanged=lastMode!==mode||lastNative!==native||requested!==lastRequestedBudget||overscan!==lastOverscan;
++    const epoch=geo(),pos=scroll(),pinned=focus(),mode=props.mode??"window", budget=budgetAt(pos);
+     if(lastMode!==mode){visited.clear();lastMode=mode;}
+-    lastNative=native;lastRequestedBudget=requested;lastOverscan=overscan;
+-    if(policyChanged){previousRange=[0,0];changed();}
+     let [first,end]=localRange;
+-    if(native){
+-      if(!policyChanged&&lastPinned===pinned&&epoch===localEpoch)return previousKeys;
+-      first=0;end=keys.length;
+-    }else{
+-      const pos=scroll();
+-      const reusable=epoch===localEpoch&&!policyChanged&&!planner&&mode==="window"&&first<end&&
+-        (first===0||tree.offset(first+1)<=pos)&&
+-        (end===tree.length||tree.offset(end-1)>=Math.min(tree.total,pos+height));
+-      if(reusable && pinned===lastPinned)return previousKeys;
+-      if(!reusable){[first,end]=viewportRange(pos,budgetAt(pos));}
+-    }
+-    localEpoch=epoch;localRange=[first,end];lastPinned=pinned;
++    if(fullDOM()){first=0;end=keys.length;}
++    else if(planner||mode==="append"||epoch!==localEpoch||budget!==localBudget||first>=end||
++      (first>0&&tree.offset(first+1)>pos)||
++      (end<tree.length&&tree.offset(end-1)<Math.min(tree.total,pos+height))){
++      [first,end]=viewportRange(pos,budget);
++    }
++    localEpoch=epoch;localBudget=budget;localRange=[first,end];
+     let selected=keys.slice(first,end);
+     if(mode==="append"){for(const k of selected)visited.add(k);selected=[...visited];}
+     if(pinned!==undefined&&lookup.has(pinned)&&!selected.includes(pinned))selected.push(pinned);
+     if(mode==="append"||pinned!==undefined)selected.sort((a,b)=>lookup.get(a)!-lookup.get(b)!);
+     metrics.peakMounted=Math.max(metrics.peakMounted,selected.length);
+-    return previousKeys=selected;
++    return selected;
+   },[],{equals:equalKeys});
+   const firstOffset=()=>{geo();const key=renderKeys()[0];return key===undefined?0:rowOffset(lookup.get(key)!);};
+   const gaps=createMemo(()=>{
+--- a/src/coarse.ts
++++ /dev/null
+@@ -1,24 +0,0 @@
+-import type { EstimateSettings } from "./estimate-core.js";
+-
+-export function createCoarseEstimator(width:number,settings:EstimateSettings) {
+-  const size=+(settings.font.match(/(\d+(?:\.\d+)?)px/)?.[1]??16);
+-  const average=Math.max(1,size*.53);
+-  // One linear scan; no normalization buffer, split array or per-row font parse.
+-  return (text:string)=>{
+-    if(!text.includes("\n")&&!text.includes("\r"))return Math.max(1,Math.ceil(text.length*average/width))*settings.lineHeight+settings.padding;
+-    let lines=0,start=0,lastBreak=-1;
+-    for(let i=0;i<text.length;i++){
+-      const c=text.charCodeAt(i);
+-      if(c!==10&&c!==13)continue;
+-      lines+=Math.max(1,Math.ceil(((i-start)*average)/width));
+-      if(c===13&&text.charCodeAt(i+1)===10)i++;
+-      start=i+1;lastBreak=i;
+-    }
+-    if(lastBreak!==text.length-1||text.length===0)lines+=Math.max(1,Math.ceil(((text.length-start)*average)/width));
+-    return Math.max(1,lines)*settings.lineHeight+settings.padding;
+-  };
+-}
+-export function estimateCoarse(text:string,width:number,settings:EstimateSettings):number {
+-  return createCoarseEstimator(width,settings)(text);
+-}
+-
+--- a/src/estimate-core.ts
++++ b/src/estimate-core.ts
+@@ -1,5 +1,3 @@
+-import { createCoarseEstimator } from "./coarse.js";
+-export {createCoarseEstimator, estimateCoarse} from "./coarse.js";
+ export type EstimateKind = "coarse" | "canvas" | "pretext";
+ export interface EstimateSettings {
+   kind: EstimateKind;
+@@ -42,6 +40,26 @@
+   return ctx;
+ }
+ 
++export function createCoarseEstimator(width:number,settings:EstimateSettings) {
++  const size=+(settings.font.match(/(\d+(?:\.\d+)?)px/)?.[1]??16);
++  const average=Math.max(1,size*.53);
++  // One linear scan; no normalization buffer, split array or per-row font parse.
++  return (text:string)=>{
++    let lines=0,start=0,lastBreak=-1;
++    for(let i=0;i<text.length;i++){
++      const c=text.charCodeAt(i);
++      if(c!==10&&c!==13)continue;
++      lines+=Math.max(1,Math.ceil(((i-start)*average)/width));
++      if(c===13&&text.charCodeAt(i+1)===10)i++;
++      start=i+1;lastBreak=i;
++    }
++    if(lastBreak!==text.length-1||text.length===0)lines+=Math.max(1,Math.ceil(((text.length-start)*average)/width));
++    return Math.max(1,lines)*settings.lineHeight+settings.padding;
++  };
++}
++export function estimateCoarse(text:string,width:number,settings:EstimateSettings):number {
++  return createCoarseEstimator(width,settings)(text);
++}
+ 
+ const graphemes =
+   typeof Intl.Segmenter === "function"

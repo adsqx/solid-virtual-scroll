@@ -1,0 +1,11 @@
+node_modules/
+dist/
+demo-dist/
+*.tgz
+.npm-cache/
+.consumer/
+artifacts/
+
+bench/.accuracy-dist/
+
+bench/preview-perf.log

@@ -1,0 +1,5 @@
+node_modules
+build
+.npm-cache
+results*.json
+package-lock.json

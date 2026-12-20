@@ -1,0 +1,121 @@
+--- a/bench/peers/experimental-v3.tsx
++++ b/bench/peers/experimental-v3.tsx
+@@ -1,7 +1,4 @@
+-const candidates=import.meta.glob("./experimental-v3-dist/index.js");
+-const load=candidates["./experimental-v3-dist/index.js"];
+-if(!load)throw Error("Build the archived benchmark source before selecting this arm (see BENCH-REPRODUCTION.md).");
+-const {VirtualList}=await load();
++import { VirtualList } from "./experimental-v3-dist/index.js";
+ import { RowText, type Row, type Ready } from "./shared";
+ export function renderList(rows: Row[], ready: Ready) {
+   let handle;
+--- a/bench/peers/previous.tsx
++++ b/bench/peers/previous.tsx
+@@ -1,7 +1,4 @@
+-const candidates=import.meta.glob("./reference-dist/index.js");
+-const load=candidates["./reference-dist/index.js"];
+-if(!load)throw Error("Build the archived benchmark source before selecting this arm (see BENCH-REPRODUCTION.md).");
+-const {VirtualList}=await load();
++import { VirtualList } from "./reference-dist/index.js";
+ import { RowText, type Row, type Ready } from "./shared";
+ export function renderList(rows: Row[], ready: Ready) {
+   let handle;
+--- a/bench/peers/run.mjs
++++ b/bench/peers/run.mjs
+@@ -10,7 +10,7 @@
+ const root = dirname(fileURLToPath(import.meta.url)),
+   build = resolve(root, "build");
+ const resultFile = resolve(process.argv[2] || root + "/results.json");
+-const names = (process.env.MODES||"own,native,tanstack,virtua").split(","),
++const names = (process.env.MODES||"previous,own,after-paint,no-text,native,tanstack,virtua").split(","),
+   countList = (process.env.COUNTS || "40,80,1000,5000").split(",").map(Number);
+ const repeats = Number(process.env.REPEATS || 3),
+   frames = Number(process.env.FRAMES || 32),
+--- a/demo/main.tsx
++++ b/demo/main.tsx
+@@ -269,6 +269,7 @@
+               placement={placement}
+               budget={budget}
+               text={(r) => r.text}
++              estimateSchedule={q.get("schedule")==="after-paint"?"after-paint":"immediate"}
+               estimator={kind}
+               execution={execution}
+               geometry={geometry}
+--- a/src/VirtualList.tsx
++++ b/src/VirtualList.tsx
+@@ -52,6 +52,8 @@
+   estimate?: number;
+   text?: (item: T) => string;
+   estimator?: EstimateKind;
++  /** Optional: allow the initial rows to paint before starting text predictions. */
++  estimateSchedule?: "immediate" | "after-paint";
+   /** Select the execution backend for both text estimation and viewport math. */
+   execution?: "main" | "worker";
+   /** Optional independent overrides. */
+@@ -87,6 +89,7 @@
+     viewObserver: ResizeObserver | undefined,
+     active = false,
+     job: AbortController | undefined;
++  let estimateFrame=0,pendingEstimation=false;
+   let width = 0,
+     height = 0,
+     lastMode = props.mode;
+@@ -291,10 +294,24 @@
+       () => Array.from(props.items),
+       (rows) => {
+         reconcile(rows);
+-        if (active) startEstimates();
++        if (active) scheduleEstimates();
+       },
+     ),
+   );
++  function clearEstimateSchedule(){
++    if(estimateFrame)cancelAnimationFrame(estimateFrame);
++    estimateFrame=0;pendingEstimation=false;
++  }
++  function flushEstimateSchedule(){
++    if(!pendingEstimation)return;
++    clearEstimateSchedule(); startEstimates();
++  }
++  function scheduleEstimates(){
++    clearEstimateSchedule();
++    if(props.estimateSchedule!=="after-paint"||!props.text){startEstimates();return;}
++    job?.abort();pendingEstimation=true;
++    estimateFrame=requestAnimationFrame(()=>{estimateFrame=requestAnimationFrame(flushEstimateSchedule);});
++  }
+   function startEstimates() {
+     job?.abort();
+     const ac = new AbortController();
+@@ -406,7 +423,7 @@
+       resetGeometry();
+     });
+     sampleMounted();
+-    startEstimates();
++    scheduleEstimates();
+   }
+   function resize() {
+     const w = viewport.clientWidth,
+@@ -457,6 +474,7 @@
+   });
+   function scrollToIndex(n: number) {
+     if (!active || !tree.length) return;
++    flushEstimateSchedule();
+     if(fullDOM()){const key=keys[Math.max(0,Math.min(keys.length-1,Math.trunc(n)||0))],el=nodes.get(key);
+       if(el)viewport.scrollTop+=el.getBoundingClientRect().top-viewport.getBoundingClientRect().top-viewport.clientTop;
+       setScroll(viewport.scrollTop);return;
+@@ -514,6 +532,7 @@
+         props.paddingX,
+         props.paddingY,
+         props.estimate,
++        props.estimateSchedule,
+       ],
+       () => {
+         if (active) invalidate();
+@@ -523,6 +542,7 @@
+   );
+   onCleanup(() => {
+     active = false;
++    clearEstimateSchedule();
+     ++setupGeneration;
+     planner?.dispose();
+     job?.abort();
