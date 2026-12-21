@@ -13,6 +13,10 @@
     ".": {
       "types": "./dist/types/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./native-window": {
+      "types": "./src/native-window.d.mts",
+      "import": "./src/native-window.mjs"
     }
   },
   "scripts": {

@@ -15,7 +15,7 @@ import type { EstimateKind } from "./estimate.js";
 
 import { createCoarseEstimator } from "./coarse.js";
 
-type Key = string | number;
+import {buildKeyIndex, sparseGaps, type RowKey as Key} from "./window-stages.js";
 export interface ListStats {
   measureMs: number;
   measureCount: number;
@@ -46,7 +46,8 @@ export interface VirtualListProps<T> {
   nativeThreshold?: number;
   /** Extra rows per side without an explicit budget. Default 2. */
   overscan?: number;
-  placement?: "spacer" | "transform";
+  /** The default uses ordinary flow. "transform" positions each row. "block" translates one window. */
+  placement?: "spacer" | "transform" | "block";
   budget?: number;
   /** A hint, not a row height. Real DOM measurements always override estimates. */
   estimate?: number;
@@ -249,8 +250,7 @@ export function VirtualList<T>(props: VirtualListProps<T>) {
     const previousLookup = lookup,
       prevItems = items,
       previous = measured,
-      ks = next.map(props.key),
-      byKey = new Map(ks.map((k, i) => [k, i]));
+      {keys: ks, lookup: byKey} = buildKeyIndex(next, props.key);
     const pinned = focus();
     if (
       active &&
@@ -261,8 +261,6 @@ export function VirtualList<T>(props: VirtualListProps<T>) {
       viewport.focus({ preventScroll: true });
       setFocus(undefined);
     }
-    if (byKey.size !== ks.length)
-      throw new Error("VirtualList requires unique stable keys.");
     mutate(() => {
       measured = new Map();
       const hint = finite(props.estimate, 48);
@@ -451,10 +449,18 @@ export function VirtualList<T>(props: VirtualListProps<T>) {
   const firstOffset=()=>{geo();const key=renderKeys()[0];return key===undefined?0:rowOffset(lookup.get(key)!);};
   const gaps=createMemo(()=>{
     data();const all=renderKeys();
-    let previous=-1, sparse:Map<Key,number>|undefined;
-    for(let i=0;i<all.length;i++){const n=lookup.get(all[i])!;if(i&&n>previous+1)(sparse??=new Map()).set(all[i],previous+1);previous=n;}
-    return sparse;
+    return sparseGaps(all, lookup);
   });
+  const flowing = () => !fullDOM() && (props.placement ?? "spacer") === "spacer";
+  const trailing = () => {
+    geo(); const key = renderKeys().at(-1);
+    return key === undefined ? tree.total : Math.max(0,tree.total - rowOffset(lookup.get(key)! + 1));
+  };
+  function windowStyle(): JSX.CSSProperties {
+    if (props.placement !== "block" || fullDOM()) return {display:"contents"};
+    return {position:"absolute", top:"0", left:"0", width:"100%",
+      transform:"translate3d(0," + firstOffset() + "px,0)"};
+  }
   function scrollToIndex(n: number) {
     if (!active || !tree.length) return;
     if(fullDOM()){const key=keys[Math.max(0,Math.min(keys.length-1,Math.trunc(n)||0))],el=nodes.get(key);
@@ -566,13 +572,14 @@ export function VirtualList<T>(props: VirtualListProps<T>) {
       <div
         role="presentation"
         style={{
-          height: innerHeight(),
+          height: flowing() ? "auto" : innerHeight(),
           position: "relative",
           display: "flex",
           "flex-direction": "column",
         }}
       >
-        <div role="presentation" aria-hidden="true" style={{height:props.placement==="transform"||fullDOM()?"0px":firstOffset()+"px","flex-shrink":0}}/>
+        <div role="presentation" aria-hidden="true" style={{height:flowing()?firstOffset()+"px":"0px","flex-shrink":0}}/>
+        <div role="presentation" data-vwindow="" style={windowStyle()}>
         <For each={renderKeys()}>
           {(key) => {
             const index = () => {
@@ -634,6 +641,8 @@ export function VirtualList<T>(props: VirtualListProps<T>) {
             );
           }}
         </For>
+        </div>
+        <div role="presentation" aria-hidden="true" style={{height:flowing()?trailing()+"px":"0px","flex-shrink":0}}/>
       </div>
     </div>
   );

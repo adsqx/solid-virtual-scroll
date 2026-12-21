@@ -1,0 +1,457 @@
+{
+  "schema": 1,
+  "browser": "158.0.8127.0",
+  "note": "Inclusive wall time per instrumented DOM API (not additive). ResizeObserver callback includes user JS, not browser measurement. Untimed census separates list changes from page startup. No physical mobile device.",
+  "samples": [
+    {
+      "layout": "native",
+      "phone": false,
+      "startup": {
+        "cloneNode": [
+          2021,
+          4.699999988079071
+        ],
+        "insertBefore": [
+          1026,
+          0.7000000029802322
+        ],
+        "appendChild": [
+          1001,
+          1.8999999910593033
+        ]
+      },
+      "scroll": {
+        "dom": {},
+        "stats": {
+          "measureCount": 0,
+          "measureMs": 0,
+          "estimateMs": 0,
+          "estimateCount": 0,
+          "workerBatches": 0,
+          "fallbackBatches": 0,
+          "estimatedErrorCount": 0,
+          "estimatedErrorAbsSum": 0,
+          "peakMounted": 1000,
+          "geometryRequests": 0,
+          "geometryBatches": 0,
+          "geometryHits": 0,
+          "geometryFallbacks": 0,
+          "geometryMs": 0
+        },
+        "mounted": 1000
+      },
+      "errors": []
+    },
+    {
+      "layout": "spacer",
+      "phone": false,
+      "startup": {
+        "cloneNode": [
+          101,
+          0.9000000059604645
+        ],
+        "insertBefore": [
+          66,
+          0.4999999850988388
+        ],
+        "appendChild": [
+          41,
+          0.09999999403953552
+        ],
+        "resizeObserverCallback": [
+          2,
+          1.9000000059604645
+        ]
+      },
+      "scroll": {
+        "dom": {
+          "cloneNode": [
+            366,
+            0.3999999910593033
+          ],
+          "appendChild": [
+            183,
+            0
+          ],
+          "insertBefore": [
+            183,
+            0.09999999403953552
+          ],
+          "resizeObserverCallback": [
+            7,
+            13.199999988079071
+          ]
+        },
+        "stats": {
+          "measureMs": 14.900000005960464,
+          "measureCount": 223,
+          "estimateMs": 2.1000000089406967,
+          "estimateCount": 1000,
+          "workerBatches": 0,
+          "fallbackBatches": 0,
+          "estimatedErrorCount": 169,
+          "estimatedErrorAbsSum": 2220,
+          "peakMounted": 40,
+          "geometryRequests": 0,
+          "geometryBatches": 0,
+          "geometryHits": 0,
+          "geometryFallbacks": 0,
+          "geometryMs": 0
+        },
+        "mounted": 40
+      },
+      "errors": []
+    },
+    {
+      "layout": "block",
+      "phone": false,
+      "startup": {
+        "cloneNode": [
+          101,
+          0.09999999403953552
+        ],
+        "insertBefore": [
+          66,
+          0.19999998807907104
+        ],
+        "appendChild": [
+          41,
+          0.10000000894069672
+        ],
+        "resizeObserverCallback": [
+          2,
+          8.5
+        ]
+      },
+      "scroll": {
+        "dom": {
+          "cloneNode": [
+            366,
+            1.0999999940395355
+          ],
+          "appendChild": [
+            183,
+            0.29999999701976776
+          ],
+          "insertBefore": [
+            183,
+            1.6000000089406967
+          ],
+          "resizeObserverCallback": [
+            7,
+            18.5
+          ]
+        },
+        "stats": {
+          "measureMs": 23.599999994039536,
+          "measureCount": 223,
+          "estimateMs": 1,
+          "estimateCount": 1000,
+          "workerBatches": 0,
+          "fallbackBatches": 0,
+          "estimatedErrorCount": 169,
+          "estimatedErrorAbsSum": 2220,
+          "peakMounted": 40,
+          "geometryRequests": 0,
+          "geometryBatches": 0,
+          "geometryHits": 0,
+          "geometryFallbacks": 0,
+          "geometryMs": 0
+        },
+        "mounted": 40
+      },
+      "errors": []
+    },
+    {
+      "layout": "transform",
+      "phone": false,
+      "startup": {
+        "cloneNode": [
+          101,
+          0.699999988079071
+        ],
+        "insertBefore": [
+          66,
+          2.4000000059604645
+        ],
+        "appendChild": [
+          41,
+          0.20000000298023224
+        ],
+        "resizeObserverCallback": [
+          2,
+          7.600000008940697
+        ]
+      },
+      "scroll": {
+        "dom": {
+          "cloneNode": [
+            366,
+            0.5999999940395355
+          ],
+          "appendChild": [
+            183,
+            0
+          ],
+          "insertBefore": [
+            183,
+            0.10000000894069672
+          ],
+          "resizeObserverCallback": [
+            7,
+            20.69999998807907
+          ]
+        },
+        "stats": {
+          "measureMs": 27.69999998807907,
+          "measureCount": 223,
+          "estimateMs": 1.7000000029802322,
+          "estimateCount": 1000,
+          "workerBatches": 0,
+          "fallbackBatches": 0,
+          "estimatedErrorCount": 169,
+          "estimatedErrorAbsSum": 2220,
+          "peakMounted": 40,
+          "geometryRequests": 0,
+          "geometryBatches": 0,
+          "geometryHits": 0,
+          "geometryFallbacks": 0,
+          "geometryMs": 0
+        },
+        "mounted": 40
+      },
+      "errors": []
+    },
+    {
+      "layout": "native",
+      "phone": true,
+      "startup": {
+        "cloneNode": [
+          2021,
+          4.700000017881393
+        ],
+        "insertBefore": [
+          1026,
+          0.5
+        ],
+        "appendChild": [
+          1001,
+          2.2999999970197678
+        ]
+      },
+      "scroll": {
+        "dom": {},
+        "stats": {
+          "measureCount": 0,
+          "measureMs": 0,
+          "estimateMs": 0,
+          "estimateCount": 0,
+          "workerBatches": 0,
+          "fallbackBatches": 0,
+          "estimatedErrorCount": 0,
+          "estimatedErrorAbsSum": 0,
+          "peakMounted": 1000,
+          "geometryRequests": 0,
+          "geometryBatches": 0,
+          "geometryHits": 0,
+          "geometryFallbacks": 0,
+          "geometryMs": 0
+        },
+        "mounted": 1000
+      },
+      "errors": []
+    },
+    {
+      "layout": "spacer",
+      "phone": true,
+      "startup": {
+        "cloneNode": [
+          101,
+          0.7000000029802322
+        ],
+        "insertBefore": [
+          66,
+          0.29999999701976776
+        ],
+        "appendChild": [
+          41,
+          0.10000000894069672
+        ],
+        "resizeObserverCallback": [
+          2,
+          10.299999997019768
+        ]
+      },
+      "scroll": {
+        "dom": {
+          "cloneNode": [
+            280,
+            0.3999999910593033
+          ],
+          "appendChild": [
+            140,
+            0.7000000029802322
+          ],
+          "insertBefore": [
+            140,
+            0.19999998807907104
+          ],
+          "resizeObserverCallback": [
+            4,
+            3.300000011920929
+          ],
+          "replaceChild": [
+            20,
+            0.19999998807907104
+          ]
+        },
+        "stats": {
+          "measureMs": 11.30000002682209,
+          "measureCount": 180,
+          "estimateMs": 6.200000002980232,
+          "estimateCount": 1000,
+          "workerBatches": 0,
+          "fallbackBatches": 0,
+          "estimatedErrorCount": 128,
+          "estimatedErrorAbsSum": 2920,
+          "peakMounted": 40,
+          "geometryRequests": 0,
+          "geometryBatches": 0,
+          "geometryHits": 0,
+          "geometryFallbacks": 0,
+          "geometryMs": 0
+        },
+        "mounted": 40
+      },
+      "errors": []
+    },
+    {
+      "layout": "block",
+      "phone": true,
+      "startup": {
+        "cloneNode": [
+          101,
+          0.3999999910593033
+        ],
+        "insertBefore": [
+          66,
+          0.9000000059604645
+        ],
+        "appendChild": [
+          41,
+          0
+        ],
+        "resizeObserverCallback": [
+          2,
+          5.200000002980232
+        ]
+      },
+      "scroll": {
+        "dom": {
+          "cloneNode": [
+            280,
+            1.5999999791383743
+          ],
+          "appendChild": [
+            140,
+            0.10000000894069672
+          ],
+          "insertBefore": [
+            140,
+            0.8999999910593033
+          ],
+          "resizeObserverCallback": [
+            4,
+            6.499999985098839
+          ],
+          "replaceChild": [
+            20,
+            1.1000000089406967
+          ]
+        },
+        "stats": {
+          "measureMs": 9.999999985098839,
+          "measureCount": 180,
+          "estimateMs": 1.2000000029802322,
+          "estimateCount": 1000,
+          "workerBatches": 0,
+          "fallbackBatches": 0,
+          "estimatedErrorCount": 128,
+          "estimatedErrorAbsSum": 2920,
+          "peakMounted": 40,
+          "geometryRequests": 0,
+          "geometryBatches": 0,
+          "geometryHits": 0,
+          "geometryFallbacks": 0,
+          "geometryMs": 0
+        },
+        "mounted": 40
+      },
+      "errors": []
+    },
+    {
+      "layout": "transform",
+      "phone": true,
+      "startup": {
+        "cloneNode": [
+          101,
+          0.40000002086162567
+        ],
+        "insertBefore": [
+          66,
+          0.20000000298023224
+        ],
+        "appendChild": [
+          41,
+          0
+        ],
+        "resizeObserverCallback": [
+          2,
+          5.699999988079071
+        ]
+      },
+      "scroll": {
+        "dom": {
+          "cloneNode": [
+            280,
+            0.29999999701976776
+          ],
+          "appendChild": [
+            140,
+            0.3999999910593033
+          ],
+          "insertBefore": [
+            140,
+            0.19999998807907104
+          ],
+          "resizeObserverCallback": [
+            4,
+            12.30000002682209
+          ],
+          "replaceChild": [
+            20,
+            0.20000000298023224
+          ]
+        },
+        "stats": {
+          "measureMs": 15.900000035762787,
+          "measureCount": 180,
+          "estimateMs": 1.8999999910593033,
+          "estimateCount": 1000,
+          "workerBatches": 0,
+          "fallbackBatches": 0,
+          "estimatedErrorCount": 128,
+          "estimatedErrorAbsSum": 2920,
+          "peakMounted": 40,
+          "geometryRequests": 0,
+          "geometryBatches": 0,
+          "geometryHits": 0,
+          "geometryFallbacks": 0,
+          "geometryMs": 0
+        },
+        "mounted": 40
+      },
+      "errors": []
+    }
+  ]
+}

@@ -1,5 +1,5 @@
 // Run only against the production-built demo. It uses exactly the public browser entry point.
-import {mkdir, writeFile, cp, mkdtemp, rm, access} from 'node:fs/promises';
+import {mkdir, writeFile, cp, mkdtemp, rm, access, readFile} from 'node:fs/promises';
 import {resolve,dirname} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import os from 'node:os';
@@ -28,7 +28,13 @@ const defs={geometry:'main',content:'mixed',mode:'window',placement:'spacer',est
 const cases=new Map();
 function add(o){const c={...defs,...o}; if(c.mode==='native')Object.assign(c,{geometry:'main',placement:'spacer',worker:0,estimator:'coarse',budget:16}); const k=Object.values(c).join('-');cases.set(k,{key:k,...c})}
 const counts=[8,16,40,80,250,1000,5000];
-if(tier==='smoke'){for(const mode of ['native','window','append'])add({count:80,mode});add({count:80,worker:1,estimator:'canvas'});add({count:80,estimator:'pretext',placement:'transform'});}
+if(tier==='stages') {
+ add({count:1000,mode:'native'});
+ for (const placement of ['spacer','transform','block']) for(const budget of [16,40,80]) add({count:1000,budget,placement});
+ for (const execution of ['main','worker']) for(const placement of ['spacer','block']) add({count:1000,budget:40,estimator:'canvas',geometry:execution,worker:Number(execution==='worker'),placement});
+ for(const placement of ['spacer','block']) add({count:1000,mode:'append',placement,budget:40});
+}
+else if(tier==='smoke'){for(const mode of ['native','window','append'])add({count:80,mode});add({count:80,worker:1,estimator:'canvas'});add({count:80,estimator:'pretext',placement:'transform'});}
 else if(tier==='final'){
  for(const count of counts){add({count,mode:'native'});add({count,budget:16});}
  for(const count of [40,80,1000])add({count,geometry:'worker'});
@@ -50,12 +56,19 @@ const allCases=[...cases.values()];
 const viewport={width:Number(process.env.VIEW_WIDTH||840),height:Number(process.env.VIEW_HEIGHT||720)};
 const rounds=Number(process.env.REPEATS||(tier==='smoke'?1:tier==='full'?5:3));
 const frames=Number(process.env.FRAMES||(tier==='smoke'?20:48));
-const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined,headless:true,args:['--disable-dev-shm-usage','--no-sandbox','--disable-gpu']});
+const phone=process.env.MOBILE==='1';
+const ctxOptions={viewport,deviceScaleFactor:1,isMobile:phone,hasTouch:phone};
+const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined,headless:true,args:['--disable-dev-shm-usage','--no-sandbox',...(tier==='stages'?[]:['--disable-gpu'])]});
 const bcdp=await browser.newBrowserCDPSession();
 const bver=browser.version(),origin=new URL(base).origin;
 function url(c){const u=new URL(base); for(const k of Object.keys({...defs,count:0}))u.searchParams.set(k,c[k]); return u.href}
-const report={schema:1,tier,seed,rounds,frames,browser:bver,base:origin,workload:tier==='reading'?'continuous-reading':'mixed-sweeps-and-seeks',viewport,started:new Date().toISOString(),host:{platform:os.platform(),arch:os.arch(),cpu:os.cpus()[0]?.model,availableCPUs:os.availableParallelism(),node:process.version},options:{headless:true,gpuDisabled:true,throttle:1,cold:'fresh browser context, shared browser process',warm:'second navigation in same browser context'},cases:allCases,rows:[],oracle:{},complete:false};
+const report={schema:1,tier,seed,rounds,frames,browser:bver,base:origin,workload:tier==='reading'?'continuous-reading':'mixed-sweeps-and-seeks',viewport,started:new Date().toISOString(),host:{platform:os.platform(),arch:os.arch(),cpu:os.cpus()[0]?.model,availableCPUs:os.availableParallelism(),node:process.version},options:{headless:true,gpuDisabled:tier!=="stages",mobileEmulated:phone,throttle:1,cold:'fresh browser context, shared browser process',warm:'second navigation in same browser context'},cases:allCases,rows:[],oracle:{},complete:false};
 await mkdir(dirname(out),{recursive:true});
+if(process.env.RESUME==='1'){
+ const old=JSON.parse(await readFile(out,'utf8'));
+ for(const key of ['tier','seed','rounds','frames','browser','viewport','cases','options'])if(JSON.stringify(old[key])!==JSON.stringify(report[key]))throw Error('Mismatched resume '+key);
+ Object.assign(report,old);delete report.error;
+}
 function init(){
  window.__bench={readyTs:null,tasks:[]};
  if(PerformanceObserver.supportedEntryTypes.includes('longtask')){
@@ -76,7 +89,7 @@ function trajectory(max,n){
  return Array.from({length:n},(_,i)=>{const j=i/(n-1)*(knots.length-1),k=Math.min(knots.length-2,Math.floor(j)),t=j-k;return Math.round(knots[k]+(knots[k+1]-knots[k])*t)});
 }
 async function run(){
- const p=await browser.newPage({viewport});
+ const p=await browser.newPage(ctxOptions);
  for(const c of allCases){
  const k=c.content+':'+c.count;if(k in report.oracle)continue;
  await p.goto(url({...c,mode:'native'}));await p.waitForFunction(()=>window.lab?.ready);await p.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
@@ -85,7 +98,7 @@ async function run(){
  }
  await p.close();await writeFile(out,JSON.stringify(report));
  for(let rep=1;rep<=rounds;rep++){let index=0;
- for(const c of shuffle([...allCases])){index++;
+ for(const c of shuffle([...allCases])){index++;if(report.rows.some(r=>r.rep===rep&&r.key===c.key&&r.cache==='warm'))continue;
  // Optional cooperative scheduling, checked strictly between cases, never during a trace.
  if(process.env.BENCH_PAUSE_FILE){
   let notice=false;while(await access(process.env.BENCH_PAUSE_FILE).then(()=>true,()=>false)){
@@ -93,7 +106,7 @@ async function run(){
   }
  }
  const oracle=report.oracle[c.content+':'+c.count], targets=trajectory(oracle.extent,frames);
- const ctx=await browser.newContext({viewport,deviceScaleFactor:1});
+ const ctx=await browser.newContext(ctxOptions);
  try{
  await ctx.addInitScript(init);
  const page=await ctx.newPage(); page.setDefaultTimeout(15000);
@@ -142,17 +155,17 @@ async function run(){
  await new Promise(resolve=>{let i=0;function tick(){read();if(i===targets.length){resolve();return}const target=targets[i++];e.scrollTop=target;maxTargetDiff=Math.max(maxTargetDiff,Math.abs(target-e.scrollTop));requestAnimationFrame(tick)}requestAnimationFrame(tick)});read();
  return {sampledPeakRows:peak,minRows:min,maxTargetDiff,uniqueObservedRows:unique.size,stats:window.lab.stats()};},targets);
  (report.census??={})[c.key]=census;
- if(process.env.BENCH_MEMORY==='1'&&c.count===1000&&c.content==='mixed'){
+ if(process.env.BENCH_MEMORY==='1'&&c.count===1000&&c.content==='mixed'&&(c.mode==='native'||c.budget===40)){
  await page.goto(url(c),{waitUntil:'domcontentloaded'});await page.waitForFunction(()=>window.__bench?.readyTs!=null);
  (report.memory??={})[c.key]=await profileMemory(bcdp,cdp,page);
  }
- if(process.env.BENCH_TRACE==='1'&&c.count===1000&&c.content==='mixed'&&c.mode!=='append'&&c.budget===16){
+ if(process.env.BENCH_TRACE==='1'&&c.count===1000&&c.content==='mixed'&&c.mode!=='append'&&(c.mode==='native'||c.budget===40)){
  await page.goto(url(c),{waitUntil:'domcontentloaded'});await page.waitForFunction(()=>window.__bench?.readyTs!=null);
  (report.traces??={})[c.key]=await costTrace(cdp,page,targets);
  }
  }
  }finally{await ctx.close()}
- if(index%5===0||index===allCases.length){console.log('rep',rep,'case',index,'/',allCases.length,'samples',report.rows.length);await writeFile(out,JSON.stringify(report));}
+ {console.log('rep',rep,'case',index,'/',allCases.length,'samples',report.rows.length);await writeFile(out,JSON.stringify(report));}
  }if(process.env.STOP_AFTER_BLOCKS&&rep>=Number(process.env.STOP_AFTER_BLOCKS)){report.rounds=rep;report.plannedRounds=rounds;break}}report.complete=true; report.finished=new Date().toISOString();await writeFile(out,JSON.stringify(report));console.log('saved',out,report.rows.length);
 }
 try{await run()}catch(e){report.error=String(e);await writeFile(out,JSON.stringify(report));throw e}finally{await browser.close();if(server){await server.close();await rm(snapshot,{recursive:true,force:true})}}

@@ -1,6 +1,6 @@
 import { For, onMount } from "solid-js";
 import { render } from "solid-js/web";
-import { VirtualList, type ListHandle } from "../src";
+import { VirtualScroll, type ListHandle } from "../src";
 import "./style.css";
 const q = new URLSearchParams(location.search);
 const option = <T extends string>(key: string, values: readonly T[], d: T) => {
@@ -13,7 +13,7 @@ const mode = option("mode", ["native", "window", "append"] as const, "window"),
     ["coarse", "canvas", "pretext"] as const,
     "coarse",
   ),
-  placement = option("placement", ["spacer", "transform"] as const, "spacer"),
+  placement = option("placement", ["spacer", "transform", "block"] as const, "spacer"),
   content = option(
     "content",
     ["short", "mixed", "multilingual"] as const,
@@ -149,7 +149,7 @@ function Demo() {
             <Select
               name="placement"
               label="Placement"
-              values={["spacer", "transform"]}
+              values={["spacer", "transform", "block"]}
               current={placement}
             />
             <Select
@@ -259,7 +259,7 @@ function Demo() {
               </For>
             </div>
           ) : (
-            <VirtualList
+            <VirtualScroll
               id="viewport"
               class="viewport"
               label="Scroll specimen"
@@ -285,7 +285,7 @@ function Demo() {
               }}
             >
               {(item) => <Row text={item().text} />}
-            </VirtualList>
+            </VirtualScroll>
           )}
           <div class="legend">
             <strong>
