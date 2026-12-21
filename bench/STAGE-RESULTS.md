@@ -25,7 +25,7 @@ Set RESUME=1 with the same settings to resume checked-in runner checkpoints afte
 
 At 5000 items, single-pass key/index construction (no intermediate array of key/index pairs) took 0.410 ms vs 0.586 ms median. 1000 range queries took 0.164 ms. Improving that stage alone does not establish improved scroll FPS. With 1000 rows and budget 40, desktop timings commonly spent over 100 ms of main-thread task time over the full trace; native full DOM had cheaper **subsequent** scrolling, but retained all 1000 rows. The block transform did not consistently improve the whole trace. Keep the existing default (spacers; estimates on main). Explicit worker or append/block modes can suit different content, but are not universal optimizations.
 
-See BENCH-REPRODUCTION.md for older full-DOM/TanStack/Virtua comparisons. These runs do not establish superiority over either competitor, hardware Android/iOS, or production Rynki. That integration has its own separate benchmark.
+For a fresh, same-build comparison against full DOM, TanStack Solid Virtual 3.14.4 and virtua 0.55.0, see the [96-sample peer report](results/stages-peers.md) and [raw JSON](results/stages-peers.json.gz). These software-rendered Chromium runs use each library’s real default buffer, not equal row counts. Reproduce in bench/peers with COUNTS=80,1000 REPEATS=3 FRAMES=20 CONTENT=mixed and the commands in its README. See BENCH-REPRODUCTION.md for older comparisons. These runs do not establish superiority over either competitor, hardware Android/iOS, or production Rynki. That integration has its own separate benchmark.
 
 ## Stage comparison (3 blocks, 96 visits per device profile)
 
