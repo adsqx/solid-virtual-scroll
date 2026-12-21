@@ -17,6 +17,10 @@
     "./native-window": {
       "types": "./src/native-window.d.mts",
       "import": "./src/native-window.mjs"
+    },
+    "./height-index": {
+      "types": "./src/height-index.d.mts",
+      "import": "./src/height-index.mjs"
     }
   },
   "scripts": {
