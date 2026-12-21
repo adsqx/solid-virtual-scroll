@@ -21,6 +21,10 @@
     "./height-index": {
       "types": "./src/height-index.d.mts",
       "import": "./src/height-index.mjs"
+    },
+    "./fixed-pitch-range": {
+      "types": "./src/fixed-pitch-range.d.mts",
+      "import": "./src/fixed-pitch-range.mjs"
     }
   },
   "scripts": {

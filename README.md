@@ -184,3 +184,7 @@ render that range with Solid's `<For>`. This low-level stage intentionally
 performs no DOM access, observation, anchoring, or key reconciliation itself.
 
 Detailed CPU stages, browser measurements and reproduction commands: [stage benchmark](bench/STAGE-RESULTS.md).
+
+### Already-uniform external lists
+
+For an existing document scroller whose CSS guarantees one row pitch, `createFixedPitchRange(threshold, overscan)` from `solid-variable-scroll-lab/fixed-pitch-range` creates a pure pixel-to-index lookup. For example, Trading Lab's existing policy uses `createFixedPitchRange(64, 7)`; calling the result with `(count, offset, viewport, pitch)` returns `{start, end}` with an exclusive end. The threshold preserves normal DOM for small lists; overscan is a number of rows on each side. The caller retains its own DOM and focus handling. This is not a second renderer or an estimator: mixed/unknown row heights belong to the default `<VirtualScroll>` component, which still uses its single normal-flow spacer renderer.
