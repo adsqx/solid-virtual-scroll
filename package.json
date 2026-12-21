@@ -25,6 +25,10 @@
     "./fixed-pitch-range": {
       "types": "./src/fixed-pitch-range.d.mts",
       "import": "./src/fixed-pitch-range.mjs"
+    },
+    "./fixed-pitch-range/default": {
+      "types": "./src/fixed-pitch-preset.d.mts",
+      "import": "./src/fixed-pitch-preset.mjs"
     }
   },
   "scripts": {
