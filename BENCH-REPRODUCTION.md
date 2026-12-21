@@ -58,3 +58,14 @@ reference. For the grouped-transform study use `group-trial`, and the
 balanced-v4 build as reference; use modes `previous,own,per-row,group`, 5,000
 rows, six balanced blocks and 24 steps. In all cases read the metrics and
 limitations together, not a single speed rank.
+
+## Controlled positioning comparison (not shipped in the runtime)
+
+Run `npx vite build --config bench/placement.vite.ts`, then:
+```sh
+BENCH_BUILD=bench-dist CHROMIUM_PATH=/path/to/chrome BENCH_TRACE=1 BENCH_MEMORY=1 REPEATS=3 FRAMES=32 SEED=622589 node bench/run.mjs placements bench/results/placement-comparison-desktop.json
+BENCH_BUILD=bench-dist CHROMIUM_PATH=/path/to/chrome BENCH_TRACE=1 BENCH_MEMORY=1 REPEATS=3 FRAMES=32 SEED=622589 MOBILE=1 VIEW_WIDTH=390 VIEW_HEIGHT=844 node bench/run.mjs placements bench/results/placement-comparison-mobile.json
+```
+Within a device the seven virtual arms use the same actual Solid controller, native viewport, row component, actual 1,000-row variable-height input, 40-row window, coarse/main estimator and trajectory. Compare normal flow + spacers; row absolute `top`; row `translateY`; and window absolute `top`, window `translateY`, window `translate3d`, or window individual CSS `translate`. The control mounts all 1,000 rows. Desktop Chromium and phone viewport emulation are not physical-phone or hardware-GPU measurements. The alternate placement policy is imported only by this benchmark's Vite configuration and is not included in the distributable library.
+
+For the second, separately shuffled five-block crossover, use the same commands using `placement-finalists`, `SEED=744799 REPEATS=5 FRAMES=32`, and omit BENCH_TRACE and BENCH_MEMORY. Those profiles were collected in separate untimed replays of the broad matrix. [Raw results and the production choice](bench/results/placement-results.md).

@@ -2,6 +2,8 @@ import { For, onMount } from "solid-js";
 import { render } from "solid-js/web";
 import { VirtualScroll, type ListHandle } from "../src";
 import "./style.css";
+declare const __PLACEMENT_LAB__: boolean;
+const labPlacements = typeof __PLACEMENT_LAB__!=="undefined" && __PLACEMENT_LAB__;
 const q = new URLSearchParams(location.search);
 const option = <T extends string>(key: string, values: readonly T[], d: T) => {
   const v = q.get(key) as T;
@@ -146,12 +148,12 @@ function Demo() {
               values={["native", "window", "append"]}
               current={mode}
             />
-            <Select
+            {labPlacements && <Select
               name="placement"
               label="Placement"
-              values={["spacer", "transform", "block"]}
-              current={placement}
-            />
+              values={["spacer", "transform", "row-top", "block", "block-y", "block-top", "block-translate"]}
+              current={q.get("placement")??placement}
+            />}
             <Select
               name="estimator"
               label="Estimator"

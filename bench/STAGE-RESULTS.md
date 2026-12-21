@@ -1,5 +1,7 @@
 # Variable-height list: CPU stages and real browser rendering
 
+**Historical placement data.** These three-arm tables were recorded on the original multi-arm build. From the single-renderer release onward, use `npx vite build --config bench/placement.vite.ts` then prefix each multi-arm command with `BENCH_BUILD=bench-dist`; the normal demo intentionally never selects an alternative layout. [Seven-arm comparison and finalists](results/placement-results.md).
+
 The public Solid component was measured through its production demo. All browser arms use a **native** scroller. The comparison changes what is mounted and how it is placed, not touch physics. No manual row height is required; bounds from ResizeObserver correct estimates. A 40-row budget is a target, not a limit on the complete native baseline or an append-only list.
 
 ## Reproduce

@@ -1,5 +1,7 @@
 # Reproduce the Solid variable-height scroll benchmark
 
+To compare **different placements**, build the isolated comparison fixture (`npx vite build --config bench/placement.vite.ts`) and pass `BENCH_BUILD=bench-dist`. The shipped component and normal demo have a single placement; the runner refuses to silently label identical layouts as different ones. See [positioning results](results/placement-results.md).
+
 The runner uses the production-built demo, the actual library component and a headless Chromium renderer. The native baseline uses regular browser scrolling with every row mounted. It does not fake timings with array loops or compare Solid to an unrelated framework.
 
 1. From the project root: `npm ci`, then `npm run build:demo`. The runner serves a frozen copy of that build using a local Vite preview in the same process, then removes that temporary copy.

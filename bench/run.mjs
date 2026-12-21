@@ -28,7 +28,14 @@ const defs={geometry:'main',content:'mixed',mode:'window',placement:'spacer',est
 const cases=new Map();
 function add(o){const c={...defs,...o}; if(c.mode==='native')Object.assign(c,{geometry:'main',placement:'spacer',worker:0,estimator:'coarse',budget:16}); const k=Object.values(c).join('-');cases.set(k,{key:k,...c})}
 const counts=[8,16,40,80,250,1000,5000];
-if(tier==='stages') {
+if(tier==='placement-finalists'){
+ for(const placement of ['spacer','row-top','block-translate'])add({count:1000,budget:40,placement});
+}
+else if(tier==='placements'){
+ add({count:1000,mode:'native'});
+ for(const placement of ['spacer','transform','row-top','block','block-y','block-top','block-translate'])add({count:1000,budget:40,placement});
+}
+else if(tier==='stages') {
  add({count:1000,mode:'native'});
  for (const placement of ['spacer','transform','block']) for(const budget of [16,40,80]) add({count:1000,budget,placement});
  for (const execution of ['main','worker']) for(const placement of ['spacer','block']) add({count:1000,budget:40,estimator:'canvas',geometry:execution,worker:Number(execution==='worker'),placement});
@@ -53,16 +60,17 @@ else if(tier==='full'){for(const count of counts)for(const content of ['short','
  for(const mode of ['window','append'])for(const placement of ['spacer','transform'])for(const estimator of ['coarse','canvas','pretext'])for(const worker of [0,1])for(const budget of [8,16,40])add({count,content,mode,placement,estimator,worker,budget});
 }}else throw Error('Use smoke, reading, standard, final, or full');
 const allCases=[...cases.values()];
+const laboratoryPlacements=tier.startsWith("placement")||allCases.some(c=>c.mode!=="native"&&c.placement!=="spacer");
 const viewport={width:Number(process.env.VIEW_WIDTH||840),height:Number(process.env.VIEW_HEIGHT||720)};
 const rounds=Number(process.env.REPEATS||(tier==='smoke'?1:tier==='full'?5:3));
 const frames=Number(process.env.FRAMES||(tier==='smoke'?20:48));
 const phone=process.env.MOBILE==='1';
 const ctxOptions={viewport,deviceScaleFactor:1,isMobile:phone,hasTouch:phone};
-const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined,headless:true,args:['--disable-dev-shm-usage','--no-sandbox',...(tier==='stages'?[]:['--disable-gpu'])]});
+const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined,headless:true,args:['--disable-dev-shm-usage','--no-sandbox',...(['stages','placements','placement-finalists'].includes(tier)?[]:['--disable-gpu'])]});
 const bcdp=await browser.newBrowserCDPSession();
 const bver=browser.version(),origin=new URL(base).origin;
 function url(c){const u=new URL(base); for(const k of Object.keys({...defs,count:0}))u.searchParams.set(k,c[k]); return u.href}
-const report={schema:1,tier,seed,rounds,frames,browser:bver,base:origin,workload:tier==='reading'?'continuous-reading':'mixed-sweeps-and-seeks',viewport,started:new Date().toISOString(),host:{platform:os.platform(),arch:os.arch(),cpu:os.cpus()[0]?.model,availableCPUs:os.availableParallelism(),node:process.version},options:{headless:true,gpuDisabled:tier!=="stages",mobileEmulated:phone,throttle:1,cold:'fresh browser context, shared browser process',warm:'second navigation in same browser context'},cases:allCases,rows:[],oracle:{},complete:false};
+const report={schema:1,tier,seed,rounds,frames,browser:bver,base:origin,workload:tier==='reading'?'continuous-reading':'mixed-sweeps-and-seeks',viewport,started:new Date().toISOString(),host:{platform:os.platform(),arch:os.arch(),cpu:os.cpus()[0]?.model,availableCPUs:os.availableParallelism(),node:process.version},options:{headless:true,gpuDisabled:!["placements","stages","placement-finalists"].includes(tier),mobileEmulated:phone,throttle:1,cold:'fresh browser context, shared browser process',warm:'second navigation in same browser context'},cases:allCases,rows:[],oracle:{},complete:false};
 await mkdir(dirname(out),{recursive:true});
 if(process.env.RESUME==='1'){
  const old=JSON.parse(await readFile(out,'utf8'));
@@ -117,6 +125,7 @@ async function run(){
  const navBefore=await cdp.send('Performance.getMetrics');
  await page.goto(url(c),{waitUntil:'domcontentloaded'});
  await page.waitForFunction(()=>window.__bench?.readyTs!=null);
+ if(laboratoryPlacements&&await page.evaluate(()=>window.__placementBenchArm)!==c.placement)throw Error('Use comparison-only build: npx vite build --config bench/placement.vite.ts and BENCH_BUILD=bench-dist');
  const navAfter=await cdp.send('Performance.getMetrics');
  const start=await page.evaluate(grab);
  if(!report.build){report.build={};for(const path of start.buildScripts){const res=await ctx.request.get(new URL(path,base).href);if(!res.ok())throw Error('Missing built module');report.build[path]=createHash('sha256').update(await res.body()).digest('hex')}}

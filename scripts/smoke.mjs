@@ -70,6 +70,7 @@ try {
   for (const placement of ['spacer', 'transform', 'block']) {
     await run(placement + ': varying heights, bounded window and fast jumps', async page => {
       await open(page, { mode: 'window', placement });
+      assert.deepEqual(await page.evaluate(()=>{const row=document.querySelector('[data-vrow]'),block=document.querySelector('[data-vwindow]');return [getComputedStyle(row).position,getComputedStyle(row).transform,getComputedStyle(block).transform];}),['static','none','none'],'legacy spellings must use the single production renderer');
       for (const index of [0, 130, 23, 235, 0]) {
         await jump(page, index);
         const g = await geometry(page);
