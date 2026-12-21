@@ -67,7 +67,7 @@ async function jump(page, n) {
 }
 
 try {
-  for (const placement of ['spacer', 'transform']) {
+  for (const placement of ['spacer', 'transform', 'block']) {
     await run(placement + ': varying heights, bounded window and fast jumps', async page => {
       await open(page, { mode: 'window', placement });
       for (const index of [0, 130, 23, 235, 0]) {

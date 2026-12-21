@@ -151,3 +151,40 @@ The [preliminary 52-configuration sweep](bench/results/prototype-block.md) compa
 The UI entry is a client-side Solid build: SSR applications must use a client-only dynamic import instead of importing it on the server. This version targets vertical element scrolling in a modern browser with ResizeObserver. It does not provide window/document scrolling, horizontal lists, masonry, automatic network loading, server-rendered rows, or an exact offscreen DOM size oracle. `scrollToIndex` uses estimated offsets for unknown rows; after measuring it keeps the anchor where possible. If a key disappears, the browser may clamp the position. Very tall lists also inherit the browser's maximum layout dimension. Validate on your own Safari/iOS, Android hardware, assistive technology and actual row workload before shipping. No deployment, publishing or production change is required to run the lab.
 
 Bundled optional third-party code: [Pretext license](THIRD-PARTY-NOTICES.txt).
+
+### JSX composition and native flow
+
+```tsx
+import { VirtualScroll } from "solid-variable-scroll-lab";
+
+<VirtualScroll items={messages()} key={message => message.id}
+  text={message => message.body} budget={40} placement="spacer"
+  style={{ height: "65dvh" }}>
+  {(message, index) => <article>{index() + 1}. {message().body}</article>}
+</VirtualScroll>
+```
+
+The child is a **lazy row renderer**: Solid creates its JSX only for mounted keys.
+Passing an already evaluated array of DOM elements would defeat virtualization.
+The height above constrains the **viewport**, not any row. Measured height wins
+when text wraps, a font loads, or a child changes size. A budget (e.g. 16, 40
+or 80) is a target, not a reason to clip the viewport or discard keyboard focus.
+`VirtualList` is the same component and its existing API remains supported.
+
+* `spacer` (default): real before/after spacers with ordinary in-flow rows.
+* `block`: one `translate3d(0, y, 0)` on the keyed window; rows stay in flow.
+* `transform`: legacy per-row absolute `translateY`.
+* `execution="worker"` moves eligible calculations, not DOM reads or rendering;
+  `execution="main"` loads no worker. The browser decides how to composite; a
+  3D transform does not guarantee hardware acceleration.
+* `mode="append"` retains visited rows across jumps, with intentionally growing
+  memory; the normal window evicts rows outside its budget except pinned focus.
+
+An existing document-level scroll owner (e.g. a terminal with sticky rails) can
+import `NativeWindow` from `solid-variable-scroll-lab/native-window` without
+mounting another scrolling container. `new NativeWindow(items.length)` is
+allocation-free with respect to the item count while rows match the initial
+estimate. Apply measured positive pitches with `.set(i, height)`, ask
+`.range(relativeScrollY, viewportHeight, budget)` for a half-open range, and
+render that range with Solid's `<For>`. This low-level stage intentionally
+performs no DOM access, observation, anchoring, or key reconciliation itself.
