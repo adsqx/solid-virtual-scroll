@@ -29,3 +29,10 @@ test('uniform host compatibility at boundaries, threshold, overscan and fraction
 test('policy parameters are validated at factory creation rather than per scroll',()=>{
  for(const bad of [-1,.5,Infinity,NaN]){assert.throws(()=>createFixedPitchRange(bad,7),RangeError);assert.throws(()=>createFixedPitchRange(64,bad),RangeError);}
 });
+test('static 64/7 ESM is generated from the same function and stays synchronized',async()=>{
+ const {execFileSync}=await import('node:child_process');
+ const {rowWindow,windowThreshold}=await import('../src/fixed-pitch-preset.mjs');
+ assert.equal(windowThreshold,64);
+ assert.equal(rowWindow.toString(),createFixedPitchRange(64,7).toString());
+ execFileSync(process.execPath,['scripts/fixed-pitch-preset.mjs','--check'],{cwd:new URL('../',import.meta.url)});
+});
