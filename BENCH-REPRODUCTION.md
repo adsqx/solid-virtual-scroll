@@ -29,7 +29,7 @@ the release checkout. Choose three new paths, not existing directories:
 ```sh
 origin="$PWD"
 for state in guard-v2 startup-v3 balanced-v4; do
-  git worktree add --detach "../scroll-${state}" HEAD
+  git worktree add --detach "../scroll-${state}" e8bac10112c9a582ba61adafb47585b5b081ed63
   (
     cd "../scroll-${state}"
     git apply "$origin/bench/patches/${state}.patch"

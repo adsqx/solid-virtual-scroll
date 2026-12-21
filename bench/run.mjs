@@ -1,5 +1,5 @@
 // Run only against the production-built demo. It uses exactly the public browser entry point.
-import {mkdir, writeFile, cp, mkdtemp, rm, access} from 'node:fs/promises';
+import {mkdir, writeFile, cp, mkdtemp, rm, access, readFile} from 'node:fs/promises';
 import {resolve,dirname} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import os from 'node:os';
@@ -58,12 +58,17 @@ const rounds=Number(process.env.REPEATS||(tier==='smoke'?1:tier==='full'?5:3));
 const frames=Number(process.env.FRAMES||(tier==='smoke'?20:48));
 const phone=process.env.MOBILE==='1';
 const ctxOptions={viewport,deviceScaleFactor:1,isMobile:phone,hasTouch:phone};
-const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined,headless:true,args:['--disable-dev-shm-usage','--no-sandbox']});
+const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined,headless:true,args:['--disable-dev-shm-usage','--no-sandbox',...(tier==='stages'?[]:['--disable-gpu'])]});
 const bcdp=await browser.newBrowserCDPSession();
 const bver=browser.version(),origin=new URL(base).origin;
 function url(c){const u=new URL(base); for(const k of Object.keys({...defs,count:0}))u.searchParams.set(k,c[k]); return u.href}
-const report={schema:1,tier,seed,rounds,frames,browser:bver,base:origin,workload:tier==='reading'?'continuous-reading':'mixed-sweeps-and-seeks',viewport,started:new Date().toISOString(),host:{platform:os.platform(),arch:os.arch(),cpu:os.cpus()[0]?.model,availableCPUs:os.availableParallelism(),node:process.version},options:{headless:true,gpuDisabled:false,mobileEmulated:phone,throttle:1,cold:'fresh browser context, shared browser process',warm:'second navigation in same browser context'},cases:allCases,rows:[],oracle:{},complete:false};
+const report={schema:1,tier,seed,rounds,frames,browser:bver,base:origin,workload:tier==='reading'?'continuous-reading':'mixed-sweeps-and-seeks',viewport,started:new Date().toISOString(),host:{platform:os.platform(),arch:os.arch(),cpu:os.cpus()[0]?.model,availableCPUs:os.availableParallelism(),node:process.version},options:{headless:true,gpuDisabled:tier!=="stages",mobileEmulated:phone,throttle:1,cold:'fresh browser context, shared browser process',warm:'second navigation in same browser context'},cases:allCases,rows:[],oracle:{},complete:false};
 await mkdir(dirname(out),{recursive:true});
+if(process.env.RESUME==='1'){
+ const old=JSON.parse(await readFile(out,'utf8'));
+ for(const key of ['tier','seed','rounds','frames','browser','viewport','cases','options'])if(JSON.stringify(old[key])!==JSON.stringify(report[key]))throw Error('Mismatched resume '+key);
+ Object.assign(report,old);delete report.error;
+}
 function init(){
  window.__bench={readyTs:null,tasks:[]};
  if(PerformanceObserver.supportedEntryTypes.includes('longtask')){
@@ -93,7 +98,7 @@ async function run(){
  }
  await p.close();await writeFile(out,JSON.stringify(report));
  for(let rep=1;rep<=rounds;rep++){let index=0;
- for(const c of shuffle([...allCases])){index++;
+ for(const c of shuffle([...allCases])){index++;if(report.rows.some(r=>r.rep===rep&&r.key===c.key&&r.cache==='warm'))continue;
  // Optional cooperative scheduling, checked strictly between cases, never during a trace.
  if(process.env.BENCH_PAUSE_FILE){
   let notice=false;while(await access(process.env.BENCH_PAUSE_FILE).then(()=>true,()=>false)){
@@ -160,7 +165,7 @@ async function run(){
  }
  }
  }finally{await ctx.close()}
- if(index%5===0||index===allCases.length){console.log('rep',rep,'case',index,'/',allCases.length,'samples',report.rows.length);await writeFile(out,JSON.stringify(report));}
+ {console.log('rep',rep,'case',index,'/',allCases.length,'samples',report.rows.length);await writeFile(out,JSON.stringify(report));}
  }if(process.env.STOP_AFTER_BLOCKS&&rep>=Number(process.env.STOP_AFTER_BLOCKS)){report.rounds=rep;report.plannedRounds=rounds;break}}report.complete=true; report.finished=new Date().toISOString();await writeFile(out,JSON.stringify(report));console.log('saved',out,report.rows.length);
 }
 try{await run()}catch(e){report.error=String(e);await writeFile(out,JSON.stringify(report));throw e}finally{await browser.close();if(server){await server.close();await rm(snapshot,{recursive:true,force:true})}}

@@ -188,3 +188,5 @@ estimate. Apply measured positive pitches with `.set(i, height)`, ask
 `.range(relativeScrollY, viewportHeight, budget)` for a half-open range, and
 render that range with Solid's `<For>`. This low-level stage intentionally
 performs no DOM access, observation, anchoring, or key reconciliation itself.
+
+Detailed CPU stages, browser measurements and reproduction commands: [stage benchmark](bench/STAGE-RESULTS.md).
