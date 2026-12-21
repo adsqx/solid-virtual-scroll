@@ -11,6 +11,7 @@ import {
   type Accessor,
 } from "solid-js";
 import { HeightIndex } from "./engine.js";
+import {placementPolicy} from "./placement-policy.js";
 import type { EstimateKind } from "./estimate.js";
 
 import { createCoarseEstimator } from "./coarse.js";
@@ -46,7 +47,7 @@ export interface VirtualListProps<T> {
   nativeThreshold?: number;
   /** Extra rows per side without an explicit budget. Default 2. */
   overscan?: number;
-  /** The default uses ordinary flow. "transform" positions each row. "block" translates one window. */
+  /** @deprecated All legacy values now use one native in-flow spacer placement. No migration of callers required. */
   placement?: "spacer" | "transform" | "block";
   budget?: number;
   /** A hint, not a row height. Real DOM measurements always override estimates. */
@@ -451,16 +452,11 @@ export function VirtualList<T>(props: VirtualListProps<T>) {
     data();const all=renderKeys();
     return sparseGaps(all, lookup);
   });
-  const flowing = () => !fullDOM() && (props.placement ?? "spacer") === "spacer";
+  const flowing = () => !fullDOM() && placementPolicy.flow;
   const trailing = () => {
     geo(); const key = renderKeys().at(-1);
     return key === undefined ? tree.total : Math.max(0,tree.total - rowOffset(lookup.get(key)! + 1));
   };
-  function windowStyle(): JSX.CSSProperties {
-    if (props.placement !== "block" || fullDOM()) return {display:"contents"};
-    return {position:"absolute", top:"0", left:"0", width:"100%",
-      transform:"translate3d(0," + firstOffset() + "px,0)"};
-  }
   function scrollToIndex(n: number) {
     if (!active || !tree.length) return;
     if(fullDOM()){const key=keys[Math.max(0,Math.min(keys.length-1,Math.trunc(n)||0))],el=nodes.get(key);
@@ -579,7 +575,7 @@ export function VirtualList<T>(props: VirtualListProps<T>) {
         }}
       >
         <div role="presentation" aria-hidden="true" style={{height:flowing()?firstOffset()+"px":"0px","flex-shrink":0}}/>
-        <div role="presentation" data-vwindow="" style={windowStyle()}>
+        <div role="presentation" data-vwindow="" style={placementPolicy.window(fullDOM(),firstOffset)}>
         <For each={renderKeys()}>
           {(key) => {
             const index = () => {
@@ -598,16 +594,8 @@ export function VirtualList<T>(props: VirtualListProps<T>) {
                 width: "100%",
                 "min-width": 0,
               };
-              if (props.placement === "transform"&&!fullDOM()) {
-                geo();
-                return {
-                  ...common,
-                  position: "absolute",
-                  top: "0",
-                  left: "0",
-                  transform: "translateY(" + rowOffset(index()) + "px)",
-                };
-              }
+              const positioned=placementPolicy.row(fullDOM(),()=>{geo();return rowOffset(index());});
+              if(positioned)return {...common,...positioned};
               const predecessor = gaps()?.get(key);
               if(predecessor===undefined)return common;
               geo();

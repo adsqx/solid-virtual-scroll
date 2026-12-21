@@ -49,7 +49,7 @@ export function Messages(props: { rows: readonly Message[] }) {
 
 The **viewport**, not the items, needs a definite height. An ordinary DOM row is rendered, not a virtual DOM description. Solid's reactive accessors `row()` and `index()` let the same keyed node survive reorders. Use unique, stable keys; replace records when their offscreen content changes. Accessible list roles, full-list positions and set size are supplied. The viewport accepts normal keyboard scrolling. A focused row stays mounted until focus leaves it, even outside the window. Native browser find/print cannot see unmounted rows; use the full DOM for accessibility workflows that need the entire document.
 
-### Choose retention and placement independently
+### Choose retention; row placement is shared
 
 | Option | What stays in the document |
 | --- | --- |
@@ -58,7 +58,7 @@ The **viewport**, not the items, needs a definite height. An ordinary DOM row is
 | `mode="window"` (default) | Visible rows plus overscan up to a target of `budget` rows. The target is **soft**: all visible rows and the focused row win. |
 | `mode="append"` | Every row that was mounted stays mounted until removed from the dataset. Jumping over unvisited rows does not materialize them. Memory grows with exploration. |
 
-`placement="spacer"` (default) keeps rows in flow, with space for omitted rows. `placement="transform"` positions retained rows at their prefix offsets using CSS transforms. Neither implements custom scrolling: pointer, wheel, touch and keyboard use the same native scroll surface. An update to the height index preserves the first visible **key** and its intra-row offset when possible. A Fenwick tree indexes measured heights in O(log n) per changed row or offset lookup. The full index uses O(n) memory even in window mode.
+The production component keeps rows in normal flow with space for omitted rows. The legacy `placement` prop (including `"transform"` and `"block"`) still type-checks, but all spellings now select exactly the same renderer, not CSS transforms. If you styled absolute/translated internals, remove those overrides. There is no custom scrolling: pointer, wheel, touch and keyboard use the same native scroll surface. An update to the height index preserves the first visible **key** and its intra-row offset when possible. A Fenwick tree indexes measured heights in O(log n) per changed row or offset lookup. The full index uses O(n) memory even in window mode.
 
 If you omit `budget`, the target is derived from the currently visible count and `overscan` (two additional rows on each side by default). An explicit `budget` remains a soft total row target. For deeper performance rationale, see [the tuned iteration](PERFORMANCE-ITERATION.md).
 
@@ -172,13 +172,7 @@ or 80) is a target, not a reason to clip the viewport or discard keyboard focus.
 `VirtualList` is the same component and its existing API remains supported.
 
 * `spacer` (default): real before/after spacers with ordinary in-flow rows.
-* `block`: one `translate3d(0, y, 0)` on the keyed window; rows stay in flow.
-* `transform`: legacy per-row absolute `translateY`.
-* `execution="worker"` moves eligible calculations, not DOM reads or rendering;
-  `execution="main"` loads no worker. The browser decides how to composite; a
-  3D transform does not guarantee hardware acceleration.
-* `mode="append"` retains visited rows across jumps, with intentionally growing
-  memory; the normal window evicts rows outside its budget except pinned focus.
+* `spacer`, `block`, `transform`: compatible prop values for the same production renderer. Only the isolated positioning benchmark renders genuinely different layouts.
 
 An existing document-level scroll owner (e.g. a terminal with sticky rails) can
 import `NativeWindow` from `solid-variable-scroll-lab/native-window` without
