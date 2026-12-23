@@ -269,7 +269,10 @@ export function VirtualList<T>(props: VirtualListProps<T>) {
         ks.map((k, i) => {
           const p = previousLookup.get(k),
             h = previous.get(k);
-          if (p !== undefined && h !== undefined && next[i] === prevItems[p]) {
+          // A retained keyed DOM row stays observed across immutable record updates.
+          // Its last measured height is more accurate than a hint. ResizeObserver
+          // will update it if the new content actually changes the box size.
+          if (p !== undefined && h !== undefined && (next[i] === prevItems[p] || nodes.has(k))) {
             measured.set(k, h);
             return h;
           }
