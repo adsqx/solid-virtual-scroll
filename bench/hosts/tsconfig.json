@@ -1,0 +1,10 @@
+{
+  "extends": "../../tsconfig.adapters.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    "outDir": "../../artifacts/host-apps",
+    "declaration": false
+  },
+  "angularCompilerOptions": { "compilationMode": "full", "strictTemplates": true },
+  "include": ["*.ts", "*.tsx"]
+}

@@ -1,5 +1,5 @@
 import {
-  createElement, memo, useCallback, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState,
+  createElement, memo, useCallback, useImperativeHandle, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore,
   type CSSProperties, type ReactElement, type ReactNode, type Ref
 } from "react";
 import { createWindowController } from "../../src/window-controller.js";
@@ -60,13 +60,30 @@ export function VirtualList<T>({
 }: VirtualListProps<T>): ReactElement {
   const viewport = useRef<HTMLDivElement>(null);
   const controller = useRef<WindowController<T> | null>(null);
-  const [frame, publish] = useState<WindowFrame<T>>({ rows: [], after: 0, total: 0 });
+  // Both paths read the same latest snapshot. Ordinary measurements can be
+  // batched by React. A jump outside the buffer needs a synchronous update
+  // before the next paint, even if a normal render is already in flight.
+  const [, schedule] = useReducer((version: number) => version + 1, 0);
+  const [frames] = useState(() => {
+    let current: WindowFrame<T> = { rows: [], after: 0, total: 0 };
+    let notify = schedule;
+    return {
+      read: () => current,
+      publish(next: WindowFrame<T>) { current = next; schedule(); },
+      jump(next: WindowFrame<T>) { current = next; notify(); },
+      subscribe(listener: () => void) {
+        notify = listener;
+        return () => { notify = schedule; };
+      },
+    };
+  });
+  const frame = useSyncExternalStore(frames.subscribe, frames.read, frames.read);
 
   useLayoutEffect(() => {
     const options = { items, itemKey, mode, budget, overscan, nativeThreshold, estimate, geometryWorker };
     if (controller.current) controller.current.update(options);
-    else controller.current = createWindowController(viewport.current!, options, publish);
-  }, [items, itemKey, mode, budget, overscan, nativeThreshold, estimate, geometryWorker]);
+    else controller.current = createWindowController(viewport.current!, options, frames.publish, frames.jump);
+  }, [items, itemKey, mode, budget, overscan, nativeThreshold, estimate, geometryWorker, frames]);
 
   // Keep the controller and measurements across prop updates. Strict Mode can
   // replay setup/cleanup, so the next setup must allocate a fresh controller.

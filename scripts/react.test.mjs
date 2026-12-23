@@ -165,3 +165,49 @@ test("strict React consumer compiles the documented API and infers row and index
     "--module", "NodeNext", "--jsx", "react-jsx", file
   ], {stdio: "inherit"});
 });
+
+test('React commits a distant native scroll without waiting for a later task', async t => {
+  const { viewport } = mount(t, {}, true);
+  assert.equal(row(60), null);
+  const focused = row(0).firstChild;
+  commit(() => focused.focus());
+  // A browser dispatches native scroll outside React's handlers. Do not mask
+  // default-priority updates by using commit() or act() around this event.
+  viewport.scrollTop = 1200;
+  viewport.dispatchEvent(new window.Event('scroll'));
+  await new Promise(resolve => queueMicrotask(resolve));
+  assert.ok(row(60), 'a spacer should not cover the viewport on the upcoming paint');
+  assert.equal(document.activeElement, focused);
+  assert.equal(row(0).firstChild, focused);
+  // Overlapping buffers can still expose new rows at the trailing edge.
+  viewport.scrollTop = 1290;
+  viewport.dispatchEvent(new window.Event('scroll'));
+  await new Promise(resolve => queueMicrotask(resolve));
+  assert.ok(row(69));
+  assert.equal(document.activeElement, focused);
+  assert.equal(frames.size, 0);
+});
+
+test('server output hydrates without measuring or subscribing on the server', async t => {
+  const { renderToString } = await import('react-dom/server');
+  const { hydrateRoot } = await import('react-dom/client');
+  const { act } = await import('react');
+  const element = h(VirtualList, { items, itemKey, estimate: 20, budget: 8, children: button });
+  const errors = [];
+  host.innerHTML = renderToString(element);
+  assert.equal(rows().length, 0);
+  assert.equal(observers.size, 0);
+  const old = globalThis.IS_REACT_ACT_ENVIRONMENT;
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  let app;
+  t.after(() => {
+    try { act(() => app?.unmount()); }
+    finally { globalThis.IS_REACT_ACT_ENVIRONMENT = old; }
+    assert.equal(observers.size, 0);
+    assert.equal(frames.size, 0);
+  });
+  await act(async () => { app = hydrateRoot(host, element, { onRecoverableError: error => errors.push(error) }); });
+  assert.deepEqual(errors, []);
+  assert.equal(rows().length, 8);
+  assert.equal(row(0).textContent, 'row 0');
+});

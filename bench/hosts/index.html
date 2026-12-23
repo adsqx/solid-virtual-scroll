@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Virtual scroll · React and Angular</title>
+<link rel="stylesheet" href="/style.css">
+<style>
+body{margin:0}
+main{max-width:1180px;padding-inline:4vw}
+h1{font-size:clamp(42px,6vw,74px)}
+.intro{margin:24px 0}
+.intro p{max-width:66ch}
+.specimen{display:grid;grid-template-columns:443px minmax(0,1fr);gap:24px;align-items:start}
+form{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;margin-block:24px}
+label{gap:10px;font-size:14px}
+button,select{min-height:40px;font:inherit}
+select{min-width:100px;border-radius:8px}
+button:disabled,select:disabled{opacity:.55;cursor:progress}
+output{color:var(--accent);font-weight:550;font-size:14px}
+bench-host{display:block}
+#viewport{display:block;width:100%;height:320px;position:relative;overflow-x:hidden;overflow-y:auto;scrollbar-gutter:stable;overflow-anchor:none}
+.positioned{position:absolute;inset:0 auto auto 0;width:100%}
+.results{min-width:0}
+table{width:100%;text-align:right;font-size:13px;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{font-weight:450;border-bottom:1px solid var(--line);padding:11px 6px}
+th{font-size:12px}
+th:first-child,td:first-child{text-align:left;padding-left:0}
+tr[data-impl=window] td{font-weight:700;color:var(--accent)}
+.legend{font-size:13px}
+@media(max-width:980px){.specimen{grid-template-columns:minmax(0,1fr)}.surface{width:min(443px,100%)}}
+@media(max-width:520px){table,th{font-size:11px}th,td{padding:10px 3px}label{gap:5px}form{gap:12px}select{min-width:88px}}
+</style>
+<main>
+<header><span>Virtual scroll</span><span>Production builds</span></header>
+<div class="intro">
+  <h1>Read slowly. <em>Jump far.</em></h1>
+  <p>Compare a full list with three measured windows. Each run scrolls through the same wrapping text, then checks the rendered rows at five stops.</p>
+</div>
+<form>
+  <label>Framework <select id="host"><option value="react">React</option><option value="angular">Angular</option></select></label>
+  <label>Rows <select id="count"><option>40</option><option selected>1000</option><option>5000</option></select></label>
+  <button>Compare all four</button>
+  <output id="status" aria-live="polite">Loading…</output>
+</form>
+<div class="specimen">
+  <div class="surface">
+    <div class="meta"><span id="current">Preview</span><span id="size"></span></div>
+    <div id="mount"></div>
+  </div>
+  <section class="results">
+    <div class="meta"><span>Frame interval · p95</span><span>24 steps per trace</span></div>
+    <table aria-label="Scroll results">
+      <thead><tr><th>List</th><th>First row<br>ms</th><th>Read<br>ms</th><th>Seek<br>ms</th><th>Peak<br>rows</th><th>Checks</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <p class="legend">First row measures time from mount to the first animation frame with visible text. Peak counts mounted rows sampled at the five stops. Checks verify coverage, text, height and the final record.</p>
+    <p class="legend">Keep this tab visible during the run. The CLI also collects renderer task and thread time from Chromium.</p>
+  </section>
+</div>
+</main>
+<script type="module" src="/lab.js"></script>
+</html>
