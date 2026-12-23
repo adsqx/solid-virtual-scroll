@@ -2,7 +2,7 @@
   "name": "solid-variable-scroll-lab",
   "version": "0.1.0",
   "type": "module",
-  "description": "Measured variable-height SolidJS lists with optional text estimation and native scroll.",
+  "description": "Measured variable-height virtual lists for Solid, React and Angular with native scrolling and optional workers.",
   "files": [
     "dist",
     "README.md",
@@ -29,25 +29,70 @@
     "./fixed-pitch-range/default": {
       "types": "./src/fixed-pitch-preset.d.mts",
       "import": "./src/fixed-pitch-preset.mjs"
+    },
+    "./react": {
+      "types": "./dist/adapters/react/index.d.ts",
+      "import": "./dist/adapters/react/index.js"
+    },
+    "./angular": {
+      "types": "./dist/adapters/angular/index.d.ts",
+      "import": "./dist/adapters/angular/index.js"
+    },
+    "./window-controller": {
+      "types": "./dist/types/window-controller.d.ts",
+      "import": "./dist/src/window-controller.js"
     }
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "build": "vite build --config vite.lib.ts && tsc -p tsconfig.types.json",
+    "build": "vite build --config vite.lib.ts && tsc -p tsconfig.types.json && ngc -p tsconfig.adapters.json && node scripts/compile-adapters.mjs",
     "demo": "vite --host 127.0.0.1",
     "build:demo": "vite build",
     "preview": "vite preview --host 127.0.0.1 --port 4189 --strictPort",
-    "test": "node --experimental-strip-types --test tests/*.test.mjs"
+    "test": "node --experimental-strip-types --test tests/*.test.mjs",
+    "test:adapters": "npm run build && node --test scripts/*.test.mjs",
+    "test:packed": "npm run build && node scripts/packed-adapters.mjs",
+    "bench:chat": "node bench/chat.mjs",
+    "prepare": "npm run build"
   },
   "peerDependencies": {
+    "@angular/common": "^20.3.0",
+    "@angular/core": "^20.3.0",
+    "react": "^19.0.0",
     "solid-js": "^1.9.0"
   },
   "devDependencies": {
-    "solid-js": "1.9.21",
+    "@angular/common": "20.3.26",
+    "@angular/compiler": "20.3.26",
+    "@angular/compiler-cli": "20.3.26",
+    "@angular/core": "20.3.26",
+    "@angular/platform-browser": "20.3.26",
     "@chenglou/pretext": "1.0.0",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "esbuild": "0.28.2",
+    "jsdom": "28.1.0",
+    "playwright-core": "1.58.2",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "rxjs": "7.8.2",
+    "solid-js": "1.9.21",
     "typescript": "5.9.3",
     "vite": "7.3.8",
-    "vite-plugin-solid": "2.11.17",
-    "playwright-core": "1.58.2"
+    "vite-plugin-solid": "2.11.17"
+  },
+  "peerDependenciesMeta": {
+    "solid-js": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    },
+    "@angular/core": {
+      "optional": true
+    },
+    "@angular/common": {
+      "optional": true
+    }
   }
 }
