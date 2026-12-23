@@ -16,7 +16,7 @@ import type { EstimateKind } from "./estimate.js";
 
 import { createCoarseEstimator } from "./coarse.js";
 
-import {buildKeyIndex, sparseGaps, type RowKey as Key} from "./window-stages.js";
+import {buildKeyIndex, sparseGaps, windowBudget, windowKeys, type RowKey as Key} from "./window-stages.js";
 export interface ListStats {
   measureMs: number;
   measureCount: number;
@@ -59,6 +59,7 @@ export interface VirtualListProps<T> {
   /** Optional independent overrides. */
   worker?: boolean;
   geometry?: "main" | "worker";
+  geometryWorker?: boolean;
   font?: string;
   lineHeight?: number;
   paddingX?: number;
@@ -76,7 +77,9 @@ const equalKeys = (a: Key[], b: Key[]) =>
   a.length === b.length && a.every((k, i) => k === b[i]);
 
 /** Local native scroll surface. Caller supplies a finite viewport height in CSS. */
-export function VirtualList<T>(props: VirtualListProps<T>) {
+export function VirtualList<T>(props: VirtualListProps<T> | (
+  Omit<VirtualListProps<T>, 'key'> & { itemKey: (item: T) => Key }
+)) {
   let viewport!: HTMLDivElement,
     tree = new HeightIndex([]),
     keys: Key[] = [],
@@ -114,11 +117,7 @@ export function VirtualList<T>(props: VirtualListProps<T>) {
   };
   const pulse = () => bumpGeo((x) => x + 1);
   const fullDOM=()=>props.mode==="auto"&&(data(),items.length<=finite(props.nativeThreshold,40));
-  const budgetAt=(pos:number)=>{
-    if(props.budget!==undefined)return Math.max(1,finite(props.budget,16));
-    const [a,b]=tree.range(pos,height,0);
-    return b-a+Math.max(0,Math.floor(props.overscan??2))*2;
-  };
+  const budgetAt = (pos: number) => windowBudget(tree, pos, height, props.budget, props.overscan);
 
   type Planner = ReturnType<
     (typeof import("./geometry.js"))["createGeometryPlanner"]
@@ -131,8 +130,11 @@ export function VirtualList<T>(props: VirtualListProps<T>) {
     pendingKey = "",
     setupGeneration = 0;
   const [plannerVersion, setPlannerVersion] = createSignal(0);
-  const wantsGeometry = () =>
-    (props.geometry ?? props.execution ?? "main") === "worker";
+  const nativeMode = createMemo(fullDOM);
+  const wantsGeometry = createMemo(() => {
+    const requested = props.geometryWorker ?? ((props.geometry ?? props.execution ?? "main") === "worker");
+    return requested && (data(), items.length > 0) && !nativeMode();
+  });
   const changed = () => {
     accepted = undefined;
     pendingKey = "";
@@ -251,7 +253,7 @@ export function VirtualList<T>(props: VirtualListProps<T>) {
     const previousLookup = lookup,
       prevItems = items,
       previous = measured,
-      {keys: ks, lookup: byKey} = buildKeyIndex(next, props.key);
+      {keys: ks, lookup: byKey} = buildKeyIndex(next, "itemKey" in props ? props.itemKey : props.key);
     const pinned = focus();
     if (
       active &&
@@ -443,10 +445,7 @@ export function VirtualList<T>(props: VirtualListProps<T>) {
       if(!reusable){[first,end]=viewportRange(pos,budgetAt(pos));}
     }
     localEpoch=epoch;localRange=[first,end];lastPinned=pinned;
-    let selected=keys.slice(first,end);
-    if(mode==="append"){for(const k of selected)visited.add(k);selected=[...visited];}
-    if(pinned!==undefined&&lookup.has(pinned)&&!selected.includes(pinned))selected.push(pinned);
-    if(mode==="append"||pinned!==undefined)selected.sort((a,b)=>lookup.get(a)!-lookup.get(b)!);
+    const selected = windowKeys(keys, lookup, first, end, pinned, mode === "append" ? visited : undefined)!;
     metrics.peakMounted=Math.max(metrics.peakMounted,selected.length);
     return previousKeys=selected;
   },[],{equals:equalKeys});
@@ -510,6 +509,7 @@ export function VirtualList<T>(props: VirtualListProps<T>) {
   createEffect(
     on(
       () => [
+        nativeMode(),
         props.text,
         props.estimator,
         props.worker,

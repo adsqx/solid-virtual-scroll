@@ -23,10 +23,11 @@ const manifest = {
 await writeFile(join(dir,'package.json'), JSON.stringify(manifest,null,2));
 // Reuse pinned transitive dependency resolutions, never files from root node_modules.
 const lock = JSON.parse(await readFile(join(root,'package-lock.json'),'utf8'));
+const {peerDependencies,peerDependenciesMeta}=lock.packages[''];
 lock.name = manifest.name;
 lock.version = manifest.version;
 lock.packages[''] = { name:manifest.name, version:manifest.version, dependencies:manifest.dependencies, devDependencies:manifest.devDependencies };
-lock.packages['node_modules/' + library] = {version:packed.version, resolved:'file:' + packed.filename, integrity:packed.integrity, peerDependencies:{'solid-js':'^1.9.0'}};
+lock.packages['node_modules/' + library] = {version:packed.version, resolved:'file:' + packed.filename, integrity:packed.integrity, peerDependencies,peerDependenciesMeta};
 delete lock.packages['node_modules/@chenglou/pretext'];
 delete lock.packages['node_modules/playwright-core'];
 delete lock.packages['node_modules/solid-js'].dev;
@@ -44,15 +45,15 @@ const query = new URLSearchParams(location.search);
 const estimator = query.get('estimator');
 const selected = estimator === 'canvas' || estimator === 'pretext' ? estimator : 'coarse';
 const geometry = query.has('geometry');
-const [mode,setMode]=createSignal<'auto'|'window'>('window');
-const [threshold,setThreshold]=createSignal(40);
+const [mode,setMode]=createSignal<'auto'|'window'>(geometry ? 'auto' : 'window');
+const [threshold,setThreshold]=createSignal(geometry ? 150 : 40);
 const [records,setRecords]=createSignal(items);
 window.replaceFirst=text=>setRecords(rows=>rows.map((row,i)=>i===0?{...row,text}:row));
 window.configure=(m,t)=>{setMode(m);setThreshold(t);};
 render(() => <VirtualList
-  id="consumer" mode={mode()} nativeThreshold={threshold()} items={records()} key={item => item.id}
+  id="consumer" mode={mode()} nativeThreshold={threshold()} items={records()} itemKey={item => item.id}
   text={item => item.text} label="Clean consumer"
-  estimator={selected} worker={!!estimator} geometry={geometry ? 'worker' : 'main'}
+  estimator={selected} worker={!!estimator} geometryWorker={geometry}
   style={{height:'360px', width:'460px', font:'14px/20px sans-serif'}}
   onReady={handle => { window.consumer = {handle, totalExample:new HeightIndex([13,15]).total}; }}
   onEstimatesSettled={() => { window.consumerSettled = true; }}
@@ -96,6 +97,11 @@ try {
       const url = `http://127.0.0.1:${port}/fixture/sub/${estimator ? '?estimator=' + estimator : geometry ? '?geometry' : ''}`;
       try {
         await page.goto(url);
+        if (geometry) {
+          await page.waitForFunction(() => window.consumerSettled && document.querySelectorAll('[data-vrow]').length === 120);
+          assert.equal(workers.length, 0, 'full DOM should not initialize a geometry Worker');
+          await page.evaluate(() => window.configure('window',40));
+        }
         await page.waitForFunction(() => window.consumerSettled === true && window.consumer?.handle.stats().estimateCount >= 120);
         if (geometry) await page.waitForFunction(() => window.consumer.handle.stats().geometryBatches > 0);
         const facts = await page.evaluate(() => ({

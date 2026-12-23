@@ -1,6 +1,33 @@
-# Solid Virtual Scroll
+# Virtual Scroll for Solid, React and Angular
 
-A variable-height SolidJS list with a native scrollbar. Supply records, a stable key and a row renderer. You **do not** need to know the row height. Rows can wrap, load images later or change size. A single `ResizeObserver` measures rendered rows; predictions are only hints for records outside the viewport.
+Supply records, a stable key and a row renderer. A native scroll surface and
+`ResizeObserver` handle wrapping, images and later size changes. No row height
+is required. The same measured height index, budget, sparse gap and key
+selection functions serve all three frameworks.
+
+| Framework | Import | Stable key | Renderer |
+| --- | --- | --- | --- |
+| Solid 1.9 | `solid-variable-scroll-lab` | `key` or `itemKey` | accessor callback |
+| [React 19](adapters/react/README.md) | `solid-variable-scroll-lab/react` | `itemKey` | child callback |
+| [Angular 20.3](adapters/angular/README.md) | `solid-variable-scroll-lab/angular` | `[itemKey]` | typed projected template |
+
+The root keeps the existing Solid API. React and Angular use a shared DOM
+controller, also available at `solid-variable-scroll-lab/window-controller`.
+Each adapter imports only its own framework. The packed consumer test installs
+each entry in isolation with its own peers. With framework code external and
+worker chunks deferred, the sample initial gzip totals were 3,959 bytes for
+React, 5,515 for Angular and 5,349 for Solid. Angular uses partial compilation.
+Final application sizes depend on the linker and bundler.
+
+Choose `mode="auto"` for the same behavior on every host. It keeps up to 40
+rows mounted natively and windows larger lists. React and Angular default to
+auto. Solid keeps its existing window default. All support `estimate` as a
+hint, dynamic overscan of two per side by default, an explicit soft `budget`
+such as 40, retained focus, `scrollToIndex`, append retention and on-demand
+`geometryWorker`. Solid additionally exposes text estimation, invalidation and
+diagnostic counters. For chat, keep message state outside the window and render
+one field per mounted row. The [Markdown comparison](bench/CHAT.md) and
+[placement and peer runs](bench/FRAMEWORKS.md) describe the tradeoffs.
 
 ## Try it locally
 
@@ -9,6 +36,8 @@ Requires Node 24 (the unit runner uses native TypeScript stripping).
 ```sh
 npm ci
 npm test
+npm run test:adapters
+npm run test:packed
 npm run typecheck
 npm run demo
 ```
@@ -21,9 +50,9 @@ npm run build:demo
 npm pack
 ```
 
-This project is distributed as source; this command creates a **local** package. It does not publish to npm. Install the resulting `.tgz` in your Solid application alongside `solid-js`.
+Install the local `.tgz` with the matching framework. A Git install runs the build in `prepare`. Pin a reviewed commit when installing from Git.
 
-## Use
+## Use with Solid
 
 ```tsx
 import { VirtualList, type ListHandle } from 'solid-variable-scroll-lab';

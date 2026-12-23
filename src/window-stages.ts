@@ -24,3 +24,34 @@ export function sparseGaps(keys: readonly RowKey[], lookup: ReadonlyMap<RowKey, 
   }
   return gaps;
 }
+
+/** One policy for every renderer. HeightIndex.range always includes all visible rows. */
+export function windowBudget(tree: Pick<import('solid-variable-scroll-lab/height-index').HeightIndex, 'range'>,
+  scroll: number, height: number, budget?: number, overscan?: number) {
+  if (budget !== undefined) {
+    return Number.isFinite(budget) && budget > 0 ? Math.max(1, Math.floor(budget)) : 16;
+  }
+  const [first, end] = tree.range(scroll, height, 0);
+  const extra = overscan !== undefined && Number.isFinite(overscan) ? Math.max(0, Math.floor(overscan)) : 2;
+  return end - first + 2 * extra;
+}
+
+/** Keys visited in append mode and a focus pin can create disjoint ranges. */
+export function windowKeys(keys: readonly RowKey[], lookup: ReadonlyMap<RowKey, number>,
+  first: number, end: number, pinned?: RowKey, visited?: Set<RowKey>, skipRetained = false) {
+  let selected: RowKey[];
+  if (visited) {
+    const size = visited.size;
+    for (let i = first; i < end; i++) visited.add(keys[i]!);
+    if (skipRetained && size === visited.size) return;
+    selected = Array.from(visited);
+  } else selected = keys.slice(first, end);
+
+  const index = pinned === undefined ? undefined : lookup.get(pinned);
+  if (index !== undefined && (index < first || index >= end) && !visited?.has(pinned!)) {
+    if (!visited && index < first) selected.unshift(pinned!);
+    else selected.push(pinned!);
+  }
+  if (visited) selected.sort((a, b) => lookup.get(a)! - lookup.get(b)!);
+  return selected;
+}

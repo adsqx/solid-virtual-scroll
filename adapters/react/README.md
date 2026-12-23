@@ -1,0 +1,51 @@
+# VirtualList for React 19
+
+Import the React entry from the built package. Give the viewport a definite
+height, use unique stable string or number keys, and supply a lazy row renderer.
+The item and zero-based index arrive as ordinary React values.
+
+```tsx
+import { useRef } from "react";
+import { VirtualList, type ListHandle } from "solid-variable-scroll-lab/react";
+
+type Message = { id: string; body: string };
+const keyOf = (message: Message) => message.id;
+const renderMessage = (message: Message, index: number) =>
+  <article>{index + 1}. {message.body}</article>;
+
+export function Conversation({ messages }: { messages: readonly Message[] }) {
+  const list = useRef<ListHandle>(null);
+  return <>
+    <button onClick={() => list.current?.scrollToIndex(messages.length - 1)}
+      disabled={!messages.length}>Latest message</button>
+    <VirtualList ref={list} label="Conversation" style={{ height: "65vh" }}
+      items={messages} itemKey={keyOf} budget={16} estimate={48}>
+      {renderMessage}
+    </VirtualList>
+  </>;
+}
+```
+
+Replace the array and changed records on update. Keeping the same renderer and
+unchanged item references lets React skip work on retained rows. Keyed nodes
+survive reordering while mounted. A row outside the retained range can unmount,
+so store persistent edits by item key. The component also exports the alias
+`VirtualScroll`.
+
+The shared window controller measures rendered rows with `ResizeObserver`.
+`estimate` is an initial height hint in pixels. A jump to an unmeasured row
+uses that estimate. Native scrolling and keyboard focus stay on the page.
+The viewport carries `role="list"`, and each mounted item exposes its position
+and the full list size.
+
+- `mode="window"` keeps visible rows, overscan and a focused row. `budget`
+  is a soft target. Without it, `overscan` controls the rows on either side.
+- `mode="append"` retains visited rows until their keys leave the data.
+  Memory grows as the user explores the list.
+- `mode="auto"` renders the full list up to `nativeThreshold` and uses the
+  window beyond it. Browser find and print can only see mounted items.
+
+`geometryWorker` opts into the shared geometry worker. React renders the DOM
+on the main thread in both modes. Unmounting releases the controller and its
+observers. Run `node --test scripts/react.test.mjs` after building the library
+to check focus retention, measurement, sparse jumps, reorders and teardown.

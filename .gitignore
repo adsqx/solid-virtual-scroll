@@ -9,3 +9,4 @@ artifacts/
 bench/.accuracy-dist/
 
 bench/preview-perf.log
+bench-dist/
