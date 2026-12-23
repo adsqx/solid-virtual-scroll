@@ -33,6 +33,10 @@ so store persistent edits by item key. The component also exports the alias
 `VirtualScroll`.
 
 The shared window controller measures rendered rows with `ResizeObserver`.
+When native scrolling exposes an unmounted range, a synchronous snapshot
+notification lets React commit the new window before paint. Ordinary
+measurements can still batch. The adapter needs only the React peer.
+It renders an empty viewport during SSR and measures after hydration.
 `estimate` is an initial height hint in pixels. A jump to an unmeasured row
 uses that estimate. Native scrolling and keyboard focus stay on the page.
 The viewport carries `role="list"`, and each mounted item exposes its position

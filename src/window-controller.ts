@@ -9,9 +9,11 @@ const positive = (n: number | undefined, fallback: number) =>
   n !== undefined && Number.isFinite(n) && n > 0 ? n : fallback;
 
 /** A native scroll surface with framework-owned keyed rows and in-flow spacers.
- * Publish is synchronous. Only structure, item references and gaps affect a frame. */
+ * Publish is synchronous. Only structure, item references and gaps affect a frame.
+ * A host may prioritize jumps that expose a gap outside the previous scroll range. */
 export function createWindowController<T>(
-  viewport: HTMLElement, options: WindowOptions<T>, publish: (frame: WindowFrame<T>) => void
+  viewport: HTMLElement, options: WindowOptions<T>, publish: (frame: WindowFrame<T>) => void,
+  publishJump: (frame: WindowFrame<T>) => void = publish
 ): WindowController<T> {
   const doc = viewport.ownerDocument, view = doc.defaultView;
   const nodes = new Map<RowKey, HTMLElement>();
@@ -28,7 +30,7 @@ export function createWindowController<T>(
 
   const budgetAt = (top: number) => windowBudget(tree, top, height, active!.budget, active!.overscan);
 
-  function draw(start: number, stop: number, force = false, plan?: GeometryResult) {
+  function draw(start: number, stop: number, force = false, plan?: GeometryResult, jumped = false) {
     if (!force && frame && start === first && stop === end) return;
     first = start;
     end = stop;
@@ -55,7 +57,7 @@ export function createWindowController<T>(
     if (!changed && after === frame?.after) return;
     previous = next;
     frame = { rows, after, total: keys.length };
-    publish(frame);
+    (jumped ? publishJump : publish)(frame);
   }
 
   function render(top = viewport.scrollTop, force = false) {
@@ -69,9 +71,12 @@ export function createWindowController<T>(
       (end === tree.length || tree.offset(end - 1) >= bottom)) return;
     const budget = budgetAt(top);
     planner?.request(top, height, budget);
-    if (!force && planner && first < end && tree.offset(first) <= top && tree.offset(end) >= bottom) return;
+    // A retained focus key or previously visited row can sit well outside this
+    // range. Compare the actual viewport against the contiguous buffer.
+    const covered = !force && first < end && tree.offset(first) <= top && tree.offset(end) >= bottom;
+    if (planner && covered) return;
     const [a, b] = tree.range(top, height, budget);
-    draw(a, b, force);
+    draw(a, b, force, undefined, !force && first < end && !covered);
   }
 
   function configurePlanner(rebuilt: boolean) {

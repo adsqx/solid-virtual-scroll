@@ -53,7 +53,11 @@
     "test:adapters": "npm run build && node --test scripts/*.test.mjs",
     "test:packed": "npm run build && node scripts/packed-adapters.mjs",
     "bench:chat": "node bench/chat.mjs",
-    "prepare": "npm run build"
+    "prepare": "npm run build",
+    "build:hosts": "npm run build && ngc -p bench/hosts/tsconfig.json",
+    "bench:hosts": "npm run build:hosts && node bench/hosts/run.mjs",
+    "bench:hosts:browser": "npm run build:hosts && node bench/hosts/serve.mjs",
+    "bench:hosts:jumps": "npm run build:hosts && node bench/hosts/jumps.mjs"
   },
   "peerDependencies": {
     "@angular/common": "^20.3.0",
@@ -67,7 +71,10 @@
     "@angular/compiler-cli": "20.3.26",
     "@angular/core": "20.3.26",
     "@angular/platform-browser": "20.3.26",
+    "@babel/core": "7.29.21",
     "@chenglou/pretext": "1.0.0",
+    "@tanstack/angular-virtual": "6.2.4",
+    "@tanstack/react-virtual": "3.15.4",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "esbuild": "0.28.2",
@@ -78,6 +85,7 @@
     "rxjs": "7.8.2",
     "solid-js": "1.9.21",
     "typescript": "5.9.3",
+    "virtua": "0.55.0",
     "vite": "7.3.8",
     "vite-plugin-solid": "2.11.17"
   },
