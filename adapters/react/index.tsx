@@ -55,7 +55,7 @@ const Row = memo(RowView) as typeof RowView;
 /** React owns the keyed nodes. The shared controller owns all geometry,
  * native scroll/focus events, row measurements and optional worker lifetime. */
 export function VirtualList<T>({
-  items, itemKey, mode, budget, overscan, nativeThreshold, estimate, geometryWorker,
+  items, itemKey, mode, budget, overscan, nativeThreshold, estimate, geometryWorker, buffered,
   children, ref, id, label = "Items", className, style
 }: VirtualListProps<T>): ReactElement {
   const viewport = useRef<HTMLDivElement>(null);
@@ -80,10 +80,10 @@ export function VirtualList<T>({
   const frame = useSyncExternalStore(frames.subscribe, frames.read, frames.read);
 
   useLayoutEffect(() => {
-    const options = { items, itemKey, mode, budget, overscan, nativeThreshold, estimate, geometryWorker };
+    const options = { items, itemKey, mode, budget, overscan, nativeThreshold, estimate, geometryWorker, buffered };
     if (controller.current) controller.current.update(options);
     else controller.current = createWindowController(viewport.current!, options, frames.publish, frames.jump);
-  }, [items, itemKey, mode, budget, overscan, nativeThreshold, estimate, geometryWorker, frames]);
+  }, [items, itemKey, mode, budget, overscan, nativeThreshold, estimate, geometryWorker, buffered, frames]);
 
   // Keep the controller and measurements across prop updates. Strict Mode can
   // replay setup/cleanup, so the next setup must allocate a fresh controller.

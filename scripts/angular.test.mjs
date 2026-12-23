@@ -47,13 +47,14 @@ test('Angular list keeps keyed row nodes, follows native scroll and releases obs
     rows = signal(Array.from({length:1000},(_,id)=>({id,title:'Row '+id})));
     byId = row => row.id;
     mode = signal('window');
+    buffered = signal(false);
   }
   ViewChild(VirtualList)(Host.prototype,'list');
   Component({
     selector:'virtual-host', standalone:true, imports:[VirtualList,VirtualItemDirective],
     template:`
       <virtual-list [items]="rows()" [itemKey]="byId" [mode]="mode()" [budget]="8"
-                    [estimate]="30" label="Examples" style="height:120px">
+                    [estimate]="30" [buffered]="buffered()" label="Examples" style="height:120px">
         <ng-template [virtualItem]="rows()" let-row let-index="index" let-key="key">
           <button>{{index}}/{{key}} {{row.title}}</button>
         </ng-template>
@@ -84,13 +85,25 @@ test('Angular list keeps keyed row nodes, follows native scroll and releases obs
     assert.equal(row(0),first);
     assert.equal(first.textContent.trim(),'0/0 Updated');
 
-    observed.get(first)([{target:first,borderBoxSize:[{blockSize:45}]}]);
+    owner.buffered.set(true);
+    await settle();
+    viewport.scrollTop = 120;
+    viewport.dispatchEvent(new window.Event('scroll'));
+    await settle();
+    assert.equal(row(0),first, 'the full buffer still covers the viewport');
+    owner.buffered.set(false);
+    await settle();
+    assert.equal(row(0),null, 'the default restores the leading reserve');
+    owner.list.scrollToIndex(0);
+    await settle();
+    const remounted = row(0);
+    observed.get(remounted)([{target:remounted,borderBoxSize:[{blockSize:45}]}]);
     owner.list.scrollToIndex(500);
     await settle();
     assert.ok(row(500));
     assert.equal(rows().length,8);
     assert.equal(row(500).getAttribute('aria-posinset'),'501');
-    assert.equal(observed.has(first),false);
+    assert.equal(observed.has(remounted),false);
     const start = rows()[0];
     assert.equal(parseFloat(start.style.marginBlockStart),Number(start.dataset.index)*30+15);
     assert.ok(parseFloat(viewport.querySelector('[aria-hidden]').style.height)>0);
@@ -153,7 +166,7 @@ test('strict Angular consumer infers row, key and index through both template bi
     @Component({
       selector: 'consumer-app', imports: [VirtualItemDirective, VirtualList],
       template: \`
-        <virtual-list #list [items]="rows" [itemKey]="key" [estimate]="48">
+        <virtual-list #list [items]="rows" [itemKey]="key" [estimate]="48" [buffered]="true">
           <ng-template [virtualItem]="list" let-row let-index="index" let-id="key">
             {{ index.toFixed() }} {{ id.toString() }} {{ row.meta.title.toUpperCase() }}
             {{ row.meta.unknownTitle }}

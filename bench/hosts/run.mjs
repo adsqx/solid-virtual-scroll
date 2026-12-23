@@ -6,6 +6,7 @@ import { dirname } from 'node:path';
 import { revision, serve } from './serve.mjs';
 
 const compare = process.argv.includes('--compare');
+const buffered = process.argv.includes('--buffered');
 const smoke = process.argv.includes('--smoke');
 const output = process.env.HOST_OUTPUT || (compare ? 'artifacts/host-pair.json' : smoke ? 'artifacts/hosts-smoke.json' : 'artifacts/hosts.json');
 const counts = smoke ? [1000] : (process.env.COUNTS || '40,1000').split(',').map(Number);
@@ -22,7 +23,7 @@ const packages = ['react', 'react-dom', '@angular/core', '@angular/compiler-cli'
   '@tanstack/angular-virtual', '@tanstack/virtual-core', 'virtua', 'esbuild', 'playwright-core'];
 const viewport = { width: 1280, height: 800 };
 const report = {
-  complete: false, baseline: compare ? revision : null, node: process.version, cpu: cpus()[0]?.model, platform: process.platform,
+  complete: false, baseline: compare ? revision : null, buffered, node: process.version, cpu: cpus()[0]?.model, platform: process.platform,
   versions: Object.fromEntries(packages.map(name => [name, versions['node_modules/' + name].version])),
   viewport, steps, repeats, counts, native: [], samples: [],
 };
@@ -36,8 +37,12 @@ async function timed(page, cdp, mode) {
   const a = await metrics(cdp);
   const frames = await page.evaluate(([mode, n]) => window.lab.trace(mode, n), [mode, steps]);
   const b = await metrics(cdp);
-  const delta = name => Number.isFinite(b[name] - a[name]) ? (b[name] - a[name]) * 1000 : null;
-  return { ...frames, taskMs: delta('TaskDuration'), threadMs: delta('ThreadTime') };
+  const delta = (name, scale = 1000) => Number.isFinite(b[name] - a[name]) ? (b[name] - a[name]) * scale : null;
+  return {
+    ...frames, taskMs: delta('TaskDuration'), threadMs: delta('ThreadTime'),
+    scriptMs: delta('ScriptDuration'), layoutMs: delta('LayoutDuration'), styleMs: delta('RecalcStyleDuration'),
+    layouts: delta('LayoutCount', 1), styleRecalculations: delta('RecalcStyleCount', 1),
+  };
 }
 
 function median(values) {
@@ -68,7 +73,7 @@ async function measure(browser, url, host) {
   page.on('pageerror', e => errors.push(String(e)));
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Performance.enable');
-  await page.goto(url + '/?cli');
+  await page.goto(url + (buffered ? '/?cli&buffered' : '/?cli'));
   if (compare) await page.evaluate(async () => { window.baseline = (await import('/baseline.js')).VirtualList; });
   const start = impl => page.evaluate(m => m === 'baseline'
     ? window.lab.start('window', window.baseline) : window.lab.start(m), impl);

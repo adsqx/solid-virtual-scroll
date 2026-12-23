@@ -16,21 +16,24 @@ function mount(t, options = defaults, observe = true) {
     clientWidth: { get: () => box.width },
     clientHeight: { get: () => box.height }
   });
-  const targets = new Map(), frames = [];
+  const targets = new Map(), frames = [], jumps = [];
   if (observe) window.ResizeObserver = class {
     constructor(callback) { this.callback = callback; }
     observe(element) { targets.set(element, this); }
     unobserve(element) { targets.delete(element); }
     disconnect() { for (const [el, observer] of targets) if (observer === this) targets.delete(el); }
   };
-  const controller = createWindowController(viewport, options, value => frames.push(value));
+  const controller = createWindowController(viewport, options, value => frames.push(value), value => {
+    jumps.push(value);
+    frames.push(value);
+  });
   t.after(() => {
     controller.destroy();
     assert.equal(targets.size, 0);
     window.close();
   });
   return {
-    viewport, controller, box, targets, frames,
+    viewport, controller, box, targets, frames, jumps,
     frame: () => frames.at(-1),
     scroll(top) {
       viewport.scrollTop = top;
@@ -152,8 +155,8 @@ test('geometry worker receives numeric data only, plans covered movement and dis
       terminate() { this.closed = true; }
     };
     t.after(() => { if (original) globalThis.Worker = original; else delete globalThis.Worker; });
-    const options = { ...defaults, geometryWorker: true, budget: 8 };
-    const { frame, controller, scroll } = mount(t, { ...options, items: items.slice(0, 3) });
+    const options = { ...defaults, geometryWorker: true, buffered: true, budget: 8 };
+    const { frame, controller, scroll, jumps, observe, targets } = mount(t, { ...options, items: items.slice(0, 3) });
     assert.equal(worker, undefined);
     controller.update(options);
     await ready.promise;
@@ -164,8 +167,14 @@ test('geometry worker receives numeric data only, plans covered movement and dis
     assert.equal(request.scroll, 45);
     worker.reply();
     assert.equal(frame().rows[0].index, 1);
+    scroll(80); // Covered by the worker's range [20, 180).
+    const edge = observe(8, 5);
+    targets.get(edge).callback([{ target: edge, borderBoxSize: [{ blockSize: 5 }] }]);
+    assert.ok(frame().rows.some(row => row.index === 9));
+    assert.equal(jumps.length, 0, 'worker measurements remain ordinary updates');
     scroll(1220);
     assert.ok(frame().rows.some(row => row.index === 61), 'a jump never waits for the worker');
+    assert.equal(jumps.length, 1);
     controller.update({ ...options, items: items.slice(0, 3) });
     assert.equal(worker.closed, true);
     assert.equal(frame().rows.length, 3);
@@ -191,4 +200,141 @@ test('a late spacer commit preserves the tail anchor without overriding newer na
   extent += 20;
   await Promise.resolve();
   assert.equal(top, 300);
+});
+
+test('default refills use ordinary priority and buffered mode can change at runtime', t => {
+  const options = { ...defaults, budget: 8 };
+  const { frame, scroll, jumps, controller } = mount(t, options);
+  scroll(60);
+  assert.equal(frame().rows[0].index, 2, 'default refills at the edge');
+  assert.equal(jumps.length, 0);
+  scroll(0);
+  assert.equal(jumps.length, 1, 'returning to row zero exposes a gap above the mounted range');
+  controller.update({ ...options, buffered: true });
+  scroll(60);
+  assert.equal(frame().rows[0].index, 0, 'opt-in keeps all mounted keys');
+  controller.update(options);
+  assert.equal(frame().rows[0].index, 2, 'turning buffering off restores the reserve');
+  assert.equal(jumps.length, 1, 'switching policies does not trigger a priority update');
+  scroll(1200);
+  assert.equal(jumps.length, 2, 'a distant jump still gets immediate priority');
+});
+
+test('buffer edges include exact fits in both directions and read scrollTop only once', t => {
+  const { frame, scroll, viewport } = mount(t, { ...defaults, buffered: true, budget: 8 });
+  let top = 0, reads = 0;
+  Object.defineProperty(viewport, 'scrollTop', {
+    get() { reads++; return top; },
+    set(value) { top = value; }
+  });
+  const first = frame();
+  scroll(60); // [60, 160) fits eight 20px rows exactly.
+  assert.equal(first, frame());
+  assert.equal(reads, 1);
+  scroll(60.25);
+  const second = frame();
+  assert.equal(second.rows[0].index, 2);
+  assert.equal(second.rows[0].gapBefore, 40);
+  assert.equal(second.rows.at(-1).index, 9);
+  scroll(40);
+  assert.equal(frame(), second);
+  scroll(39.75);
+  assert.equal(frame().rows[0].index, 0);
+  assert.equal(reads, 4);
+});
+
+test('measurements preserve covered keys, update pixel bounds and trim bad estimates', t => {
+  const { frame, scroll, viewport, observe, targets, controller } = mount(t, { ...defaults, buffered: true, budget: 8 });
+  const measure = (key, blockSize) => {
+    const target = observe(key, blockSize);
+    targets.get(target).callback([{ target, borderBoxSize: [{ blockSize }] }]);
+  };
+  const initial = frame();
+  scroll(59);
+  measure(0, 40.5);
+  assert.equal(viewport.scrollTop, 79.5);
+  assert.equal(frame(), initial);
+  scroll(80.5); // Last pixel is at 180.5 after the first row grew.
+  assert.equal(frame(), initial);
+  measure(7, 5);
+  assert.equal(viewport.scrollTop, 80.5);
+  assert.ok(frame().rows.some(row => row.index === 8));
+  assert.equal(frame().rows[0].gapBefore, 60.5);
+
+  controller.update({ ...defaults, buffered: true, estimate: 2, items: items.map(r => ({ id: r.id + 1000 })) });
+  scroll(0);
+  assert.equal(frame().rows.length, 54);
+  const entries = Array.from({ length: 54 }, (_, i) =>
+    ({ target: observe(1000 + i, 20), borderBoxSize: [{ blockSize: 20 }] }));
+  targets.get(entries[0].target).callback(entries);
+  assert.equal(frame().rows.length, 9);
+  assert.equal(frame().after, 45 * 20 + 46 * 2);
+});
+
+test('resizing an earlier append range shifts both buffer edges across a spacer', t => {
+  const { frame, viewport, observe, targets, scroll } = mount(t, { ...defaults, buffered: true, mode: 'append', budget: 8 });
+  const target = observe(0, 20);
+  scroll(1200);
+  const distant = frame();
+  assert.equal(distant.rows[8].index, 59);
+  targets.get(target).callback([{ target, borderBoxSize: [{ blockSize: 30.5 }] }]);
+  assert.equal(viewport.scrollTop, 1210.5);
+  assert.equal(frame(), distant, 'growing an earlier mounted row leaves the gap unchanged');
+  scroll(1250.5);
+  assert.equal(frame(), distant);
+  scroll(1250.75);
+  assert.ok(frame().rows.some(row => row.index === 67));
+  scroll(1190.25);
+  assert.ok(frame().rows.some(row => row.index === 58), 'retained rows do not cover the spacer');
+  assert.equal(frame().rows[8].gapBefore, (frame().rows[8].index - 8) * 20);
+});
+
+test('a distant scroll commits immediately but batches corrections to the new estimates', t => {
+  const { frame, targets, observe, scroll, jumps } = mount(t, { ...defaults, buffered: true, budget: 8 });
+  scroll(1200);
+  assert.equal(jumps.length, 1);
+  assert.equal(jumps[0], frame());
+  const entries = frame().rows.map(({ key }) =>
+    ({ target: observe(key, 10), borderBoxSize: [{ blockSize: 10 }] }));
+  targets.get(entries[0].target).callback(entries);
+  assert.ok(frame().rows.some(row => row.index === 68), 'shorter rows expose additional records');
+  assert.equal(jumps.length, 1, 'measurement can use the ordinary host queue');
+  scroll(200);
+  assert.equal(jumps.length, 2, 'a distant reverse jump is immediate too');
+});
+
+for (const buffered of [false, true]) test(`fractional changes preserve coverage and spacers with buffered=${buffered}`, t => {
+  const { frame, viewport, observe, targets, scroll, controller } = mount(t, { ...defaults, buffered });
+  const heights = items.map(() => 20);
+  let seed = 321;
+  const pick = limit => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return Math.floor((seed / 2 ** 32) * limit);
+  };
+  function check() {
+    // Use linear sums, independent of the controller's prefix index.
+    const { rows, after } = frame();
+    const first = rows[0].index, end = rows.at(-1).index + 1;
+    const offsets = [0];
+    heights.forEach(h => offsets.push(offsets.at(-1) + h));
+    assert.deepEqual(rows.map(row => row.index), Array.from({ length: end - first }, (_, i) => first + i));
+    assert.equal(rows[0].gapBefore, offsets[first]);
+    assert.equal(after, offsets.at(-1) - offsets[end]);
+    assert.ok(offsets[first] <= viewport.scrollTop);
+    assert.ok(offsets[end] >= viewport.scrollTop + 100);
+  }
+  for (let step = 0; step < 300; step++) {
+    const max = heights.reduce((a, b) => a + b) - 100;
+    const y = step % 5 ? viewport.scrollTop + (pick(180) - 90) / 4 : pick(max * 4) / 4;
+    scroll(Math.min(max, Math.max(0, y)));
+    check();
+    const rows = frame().rows;
+    const { key } = rows[pick(rows.length)];
+    const blockSize = heights[key] = (1 + pick(300)) / 4;
+    const target = observe(key, blockSize);
+    targets.get(target).callback([{ target, borderBoxSize: [{ blockSize }] }]);
+    controller.observe(key, null);
+    target.remove();
+    check();
+  }
 });

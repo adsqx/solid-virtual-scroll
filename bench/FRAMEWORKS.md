@@ -53,6 +53,72 @@ and virtua showed one transient missing sample. The estimators, mounted buffers
 and effective seek distances differ. Use this as a diagnostic sample. At 40
 records the native list used 15.2 ms for seeks against 35.2 ms for VirtualList.
 
+## Buffered scrolling
+
+React and Angular keep the earlier one-row refill reserve by default.
+Both policies read the native scroll position once and exclude disjoint
+retained rows when checking coverage. Experimental `buffered` mode uses
+the full mounted range before refilling. It corrects the height index and
+anchor on resize and can retain the same keys while the viewport fits.
+A distant jump still gets immediate priority. Subsequent corrections to
+the new estimates can batch. Enabling the geometry worker always uses
+the default refill policy. Solid uses a separate controller.
+
+The [initial paired samples](hosts/buffered-pairs.json.gz) compare React
+19.3.1 at `7125e34` against the first full-buffer prototype in `82fdde9`
+on Chromium 158.0.8127.0. This prototype also prioritized measurement
+gaps after a distant jump.
+Both use the same production React runtime, 128 px estimate, overscan of
+two and forced window mode. Each run alternates order over six pairs.
+The first short run predates layout counters. The repeat includes them.
+Each cell shows the previous and buffered medians. Durations are renderer
+task milliseconds per trace. Layout counts and style recalculation counts
+matched in the instrumented runs.
+
+| Rows | Steps | Run | Read layouts | Seek layouts | Read task ms | Seek task ms |
+|---:|---:|---|---:|---:|---:|---:|
+| 40 | 24 | First | — | — | 29.15 → 17.21 | 45.38 → 77.25 |
+| 40 | 24 | Repeat | 0 → 0 | 13 → 11 | 23.47 → 18.51 | 105.61 → 71.84 |
+| 1,000 | 24 | First | — | — | 17.22 → 17.46 | 46.55 → 50.63 |
+| 1,000 | 24 | Repeat | 0 → 0 | 16 → 14 | 21.38 → 18.36 | 71.22 → 55.46 |
+| 1,000 | 96 | First | 9 → 5 | 47 → 45 | 125.29 → 224.14 | 278.49 → 324.11 |
+| 1,000 | 96 | Repeat | 9 → 5 | 47 → 45 | 238.83 → 233.35 | 378.60 → 401.07 |
+
+All 12 pairs of 96-step reads showed four fewer layouts. Renderer time
+varied enough to reverse the reading result on repeat. Both long seek
+runs took more task time with buffering. These measurements support a
+reduction in layout passes only. The first-frame and settled checks
+passed at all 360 stops across the paired samples.
+
+A [third six-pair run](hosts/buffered-hybrid.json.gz) tested the revised
+policy with batched corrections after distant jumps, before adding the
+public opt-in switch. At 1,000 rows and 96 steps, median read task time
+went from 196.51 to 116.13 ms and seek task time from 257.71 to
+297.06 ms. Layouts again went from nine to five on reads and from 47
+to 45 on seeks. All 60 stops passed both checks. Long seeks took more
+median task time in all three runs, so full buffering remains opt-in.
+
+**Final build checks.** The [default replay](hosts/default-mutations.json)
+matched the original controller in all three traces. The [opt-in replay](hosts/buffered-mutations.json)
+kept the same seven rows on the 24-step read. Over 96 steps, both policies
+added and removed 11 rows each, grouped into nine observer deliveries by
+default and five with buffering. The 24-step seek went from 102 insertions
+and 102 removals in 16 deliveries to 97 of each in 14. These counts describe
+direct changes to the window's children. They exclude renders that leave
+the DOM untouched. These final replays were untimed.
+
+The [opt-in jump capture](hosts/buffered-jumps.json) saw no blank frames
+across 13 images per implementation for the previous controller, buffered
+controller and full DOM. The [earlier four-round peer run](hosts/buffered-peers.json.gz)
+used the initial prototype from `82fdde9` and passed all 320 settled checks. VirtualList covered the viewport on the
+first frame at all 80 sampled stops across React and Angular. At 1,000
+rows its median read / seek task times were 23.22 / 51.64 ms in React
+and 15.01 / 84.35 ms in Angular. This peer run has no earlier Angular
+controller as a baseline.
+
+[Reproduce the controller checks](hosts/README.md#compare-complete-controllers)
+or [run the peer comparison](hosts/README.md#run-locally).
+
 ## React jump fix
 
 The peer comparison below exposed a delay between native scrolling and
@@ -70,7 +136,7 @@ zero blank captures in 13 frames from the updated adapter and zero in
 check covers this scripted fixture only.
 
 The [paired timing run](hosts/react-pair.json.gz) alternated the React
-adapter from `961d117` with the current one for six rounds. Both ran
+adapter from `961d117` with the one in `7125e34` for six rounds. Both ran
 on the same built controller. These results come from a separate run
 with screen capture off. All 120 settled checks passed. Early gaps count
 incomplete first-frame viewport checks across five stops per round.
@@ -78,9 +144,9 @@ incomplete first-frame viewport checks across five stops per round.
 | Rows | React adapter | Early gaps | Read task / thread ms | Seek task / thread ms | Read / seek p95 ms |
 |---|---|---:|---:|---:|---:|
 | 40 | Previous | 24/30 | 36.76 / 37.74 | 109.17 / 108.29 | 16.80 / 16.75 |
-| 40 | Current | 0/30 | 15.96 / 17.02 | 48.80 / 50.62 | 16.70 / 16.70 |
+| 40 | Jump fix | 0/30 | 15.96 / 17.02 | 48.80 / 50.62 | 16.70 / 16.70 |
 | 1,000 | Previous | 24/30 | 19.17 / 21.84 | 62.34 / 59.14 | 16.80 / 16.80 |
-| 1,000 | Current | 0/30 | 22.65 / 25.04 | 59.32 / 60.00 | 16.75 / 16.70 |
+| 1,000 | Jump fix | 0/30 | 22.65 / 25.04 | 59.32 / 60.00 | 16.75 / 16.70 |
 
 At 1,000 rows, median reading task time increased by 3.48 ms over 24 steps
 while median seek task time fell by 3.02 ms. Timings varied considerably.

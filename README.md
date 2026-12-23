@@ -15,8 +15,9 @@ The root keeps the existing Solid API. React and Angular use a shared DOM
 controller, also available at `solid-variable-scroll-lab/window-controller`.
 Each adapter imports only its own framework. The packed consumer test installs
 each entry in isolation with its own peers. With framework code external and
-worker chunks deferred, the sample initial gzip totals were 4,105 bytes for
-React, 5,546 for Angular and 5,349 for Solid. Angular uses partial compilation.
+worker chunks deferred, the packed build measured 4,311 initial gzip
+bytes for React, 5,792 for Angular and 5,349 for Solid.
+Angular uses partial compilation.
 Final application sizes depend on the linker and bundler.
 
 Choose `mode="auto"` for the same behavior on every host. It keeps up to 40
@@ -33,11 +34,19 @@ one field per mounted row. The [Markdown comparison](bench/CHAT.md) and
 
 Run `npm run bench:hosts:browser` after installing the locked dependencies to compare native rows, VirtualList, TanStack Virtual and virtua on the same variable-height text. Run `CHROMIUM_PATH=/path/to/chromium npm run bench:hosts` for repeated renderer task and thread-time measurements. See the [interactive benchmark and protocol](bench/hosts/README.md) and [framework measurements](bench/FRAMEWORKS.md).
 
+**React and Angular keep the one-row refill reserve by default.**
+For reading-heavy lists, try the experimental `buffered={true}` prop in
+React or `[buffered]="true"` in Angular. It waits until the viewport leaves
+the mounted range. The geometry worker always uses the default policy.
+In [React trials at 1,000 rows](bench/FRAMEWORKS.md#buffered-scrolling),
+long reads required five layouts instead of nine, but long seeks took
+more renderer task time. The host benchmark uses the default unless
+you add `--buffered`.
+
 To check for blank React frames during distant jumps, run
 `CHROMIUM_PATH=/path/to/chromium npm run bench:hosts:jumps -- --compare`.
 In the [React jump test](bench/FRAMEWORKS.md#react-jump-fix), 12 of 25
 captured frames were blank before the change and none of 13 after it.
-Short scrolls used slightly more renderer time at 1,000 rows.
 
 ## Try it locally
 

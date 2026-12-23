@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { Virtualizer } from 'virtua';
 import { VirtualList } from 'solid-variable-scroll-lab/react';
-import { type Implementation, type Row, estimate, key, overscan } from './shared.js';
+import { type Implementation, type Row, buffered, estimate, key, overscan } from './shared.js';
 
 const content = (row: Row) => <div key={row.id} className="rowtext" data-row={row.id}>{row.text}</div>;
 const viewport = { id: 'viewport', className: 'viewport', tabIndex: 0 };
@@ -33,7 +33,7 @@ export function mount(impl: Implementation, rows: Row[], List = VirtualList) {
   switch (impl) {
     case 'native': root.render(<div {...viewport}>{rows.map(content)}</div>); break;
     case 'window': root.render(
-      <List {...viewport} mode="window" items={rows} itemKey={key} estimate={estimate} overscan={overscan}>
+      <List {...viewport} mode="window" buffered={List === VirtualList && buffered} items={rows} itemKey={key} estimate={estimate} overscan={overscan}>
         {content}
       </List>
     ); break;

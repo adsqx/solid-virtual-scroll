@@ -6,7 +6,7 @@ import { bootstrapApplication } from '@angular/platform-browser';
 import { injectVirtualizer } from '@tanstack/angular-virtual';
 import { Virtualizer } from 'virtua/angular';
 import { VirtualList, VirtualItemDirective } from 'solid-variable-scroll-lab/angular';
-import { type Implementation, type Row, estimate, key, overscan } from './shared.js';
+import { type Implementation, type Row, buffered, estimate, key, overscan } from './shared.js';
 
 const source = new InjectionToken<Row[]>('Mixed-height records');
 
@@ -27,7 +27,7 @@ class Native { rows = inject(source); }
   imports: [VirtualList, VirtualItemDirective],
   template: `
     <virtual-list #list id="viewport" class="viewport" mode="window" [items]="rows"
-      [itemKey]="key" [estimate]="estimate" [overscan]="overscan">
+      [itemKey]="key" [estimate]="estimate" [overscan]="overscan" [buffered]="buffered">
       <ng-template [virtualItem]="list" let-row>
         <div class="rowtext" [attr.data-row]="row.id">{{row.text}}</div>
       </ng-template>
@@ -39,6 +39,7 @@ class Windowed {
   key = key;
   estimate = estimate;
   overscan = overscan;
+  buffered = buffered;
 }
 
 @Directive({ selector: '[measure]' })

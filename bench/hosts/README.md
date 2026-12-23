@@ -26,6 +26,12 @@ The smoke pass runs eight configurations with 1,000 rows and eight steps. The re
 COUNTS=40,1000,5000 REPEATS=4 FRAMES=32 HOST_OUTPUT=artifacts/long.json node bench/hosts/run.mjs
 ```
 
+By default VirtualList uses the usual one-row refill reserve. Add
+`--buffered` to any host CLI, or open [the buffered comparison page](http://127.0.0.1:4191/?buffered),
+to try the experimental policy for the current VirtualList. Historical
+adapters, native rows and other virtualizers keep their own policies.
+The timing, mutation and jump reports record the flag as `buffered`.
+
 ## What is held constant
 
 - React uses a production build. Angular uses strict AOT templates, linked partial declarations and zoneless change detection. Each framework loads all four options before sampling. The CLI uses one page per host, mounts each list from scratch and runs one untimed warm-up per configuration.
@@ -53,3 +59,38 @@ REPEATS=6 npm run bench:hosts -- --compare
 The first command runs a separate, untimed compositor check. It jumps between 12 distant positions in the 1,000-row list. Chromium streams PNG frames over CDP. The harness counts dark text pixels in the light viewport interior, excluding the borders and scrollbar. A capture with zero dark pixels is blank. The full DOM provides a control. Capture delivery can skip frames, so counts refer to the received images only. The output `artifacts/host-jumps.json` stores pixel counts and DOM probes. No image is saved. Omit `--compare` to test only the current adapter and native control without Git history.
 
 The second command alternates the old and current React adapters with the same reading and seek traces as the peer comparison. The separate output `artifacts/host-pair.json` includes the old revision, framework versions, hashes and all timing samples. Screen capture is disabled during timing.
+
+## Compare complete controllers
+
+The default `--compare` swaps only the historical React adapter. To include a
+different controller, point `HOST_BASELINE` at a built checkout. The server
+loads both React adapters and their controllers with a shared React runtime.
+It records the checkout's HEAD, so build it from a clean tree. Start with
+the locked dependencies in the current repository.
+
+```sh
+npm run build:hosts
+git worktree add --detach artifacts/previous 7125e34
+npm --prefix artifacts/previous ci
+export HOST_BASELINE=artifacts/previous
+REPEATS=6 node bench/hosts/run.mjs --compare --buffered
+COUNTS=1000 FRAMES=96 REPEATS=6 HOST_OUTPUT=artifacts/host-long.json node bench/hosts/run.mjs --compare --buffered
+node bench/hosts/jumps.mjs --compare --buffered
+node bench/hosts/mutations.mjs --compare
+mv artifacts/host-mutations.json artifacts/default-mutations.json
+node bench/hosts/mutations.mjs --compare --buffered
+unset HOST_BASELINE
+git worktree remove artifacts/previous
+```
+
+The timing JSON now also includes renderer script, layout and style duration
+deltas in milliseconds, plus layout and style recalculation counts where
+Chromium exposes them. The counters can overlap. Do not sum them.
+
+The separate DOM replay observes only additions and removals directly
+under the measured window. It runs each 1,000-row route from a fresh mount.
+The 24-step read moves to about 300 px and back. The 96-step read reaches
+about 1,200 px at the same pace. A batch is one MutationObserver delivery,
+which can include several row changes. It cannot count React renders that
+leave the DOM unchanged. The observer is disconnected before the five
+settled checks. See `artifacts/host-mutations.json` for the results.
