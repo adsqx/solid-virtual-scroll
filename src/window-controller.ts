@@ -25,6 +25,12 @@ export function createWindowController<T>(
   let active: WindowOptions<T> | undefined;
   let frame: WindowFrame<T> | undefined, previous = new Map<RowKey, WindowRow<T>>();
   let pinned: RowKey | undefined, first = 0, end = 0;
+  // Only the contiguous slice counts. Focus pins and disjoint append ranges
+  // must never hide an uncovered viewport behind a spacer.
+  let bufferTop = 0, bufferBottom = 0;
+  // A distant scroll mounts a fresh set of estimates. Let their measurements
+  // recenter the range in an ordinary batch until the next scroll event.
+  let buffered = false, jumpedAway = false;
   let destroyed = false, native = false, sampling = false;
   let planner: GeometryPlanner | undefined, planning = false, generation = 0;
 
@@ -34,12 +40,17 @@ export function createWindowController<T>(
     if (!force && frame && start === first && stop === end) return;
     first = start;
     end = stop;
+    bufferTop = plan?.startOffset ?? tree.offset(first);
+    bufferBottom = plan ? plan.offsets[stop - start] : tree.offset(end);
     const append = active!.mode === 'append';
     const selected = windowKeys(keys, lookup, start, stop, pinned, append ? visited : undefined, !force);
     if (!selected) return;
     const gaps = append || pinned !== undefined ? sparseGaps(selected, lookup) : undefined;
-    const offset = (index: number) => plan && index >= start && index <= stop
-      ? plan.offsets[index - start] : tree.offset(index);
+    function offset(index: number) {
+      if (index === first) return bufferTop;
+      if (index === end) return bufferBottom;
+      return plan && index > start && index < stop ? plan.offsets[index - start] : tree.offset(index);
+    }
     const next = new Map<RowKey, WindowRow<T>>();
     let changed = !frame || frame.total !== keys.length || frame.rows.length !== selected.length;
     const rows = selected.map((key, position) => {
@@ -60,23 +71,35 @@ export function createWindowController<T>(
     (jumped ? publishJump : publish)(frame);
   }
 
-  function render(top = viewport.scrollTop, force = false) {
+  function render(top = viewport.scrollTop, cause: 'scroll' | 'refresh' | 'measurement' = 'scroll') {
     if (destroyed) return;
-    if (native || !keys.length) return draw(0, keys.length, force);
-    // Keep an already mounted range during small native scrolls. A jump must
-    // be covered immediately even when a worker request is in flight.
+    const force = cause !== 'scroll';
+    if (native || !keys.length) {
+      if (cause !== 'measurement') draw(0, keys.length, force);
+      return;
+    }
     const bottom = Math.min(tree.total, top + height);
-    if (!force && first < end &&
-      (!first || tree.offset(first + 1) <= top) &&
-      (end === tree.length || tree.offset(end - 1) >= bottom)) return;
+    // Browser layout already absorbed size changes inside the slice. Neither
+    // spacer changes. Keep the keys when the new viewport fits and the slice
+    // is still within its budget, even if a fresh range would recenter it.
+    if (cause === 'measurement') bufferBottom = tree.offset(end);
+    const covered = first < end && bufferTop <= top && bufferBottom >= bottom;
+    if (!force && buffered) jumpedAway = top >= bufferBottom || bottom <= bufferTop;
+    if (!force && covered) {
+      // By default, refill one row before the edge at ordinary priority.
+      // Only opt-in main-thread windows wait for the full buffer to run out.
+      if (buffered || ((!first || tree.offset(first + 1) <= top) &&
+          (end === tree.length || tree.offset(end - 1) >= bottom))) return;
+      if (planner) {
+        planner.request(top, height, budgetAt(top));
+        return;
+      }
+    }
     const budget = budgetAt(top);
+    if (cause === 'measurement' && covered && end - first <= budget) return;
     planner?.request(top, height, budget);
-    // A retained focus key or previously visited row can sit well outside this
-    // range. Compare the actual viewport against the contiguous buffer.
-    const covered = !force && first < end && tree.offset(first) <= top && tree.offset(end) >= bottom;
-    if (planner && covered) return;
     const [a, b] = tree.range(top, height, budget);
-    draw(a, b, force, undefined, !force && first < end && !covered);
+    draw(a, b, force, undefined, cause !== 'refresh' && first < end && !covered);
   }
 
   function configurePlanner(rebuilt: boolean) {
@@ -128,7 +151,7 @@ export function createWindowController<T>(
   }
 
   /** Preserve the first visible key and position within it across data and height changes. */
-  function anchored(change: () => void) {
+  function anchored(change: () => void, measuredInside = false) {
     const actual = viewport.scrollTop;
     const top = pending?.clipped === actual ? pending.target : actual;
     const i = tree.at(top), key = keys[i], inside = top - tree.offset(i);
@@ -138,7 +161,7 @@ export function createWindowController<T>(
       ? tree.offset(index) + Math.max(0, Math.min(inside, tree.height(index) - 1))
       : top;
     const next = Math.max(0, Math.min(target, tree.total - height));
-    render(next, true);
+    render(next, measuredInside ? 'measurement' : 'refresh');
     if (Math.abs(next - actual) > 0.5) seek(next);
     else cancelSeek();
   }
@@ -149,7 +172,7 @@ export function createWindowController<T>(
       next.itemKey !== active.itemKey || next.estimate !== active.estimate;
     if (!rebuild && active && active.mode === next.mode && active.budget === next.budget &&
         active.overscan === next.overscan && active.nativeThreshold === next.nativeThreshold &&
-        active.geometryWorker === next.geometryWorker) return;
+        active.geometryWorker === next.geometryWorker && active.buffered === next.buffered) return;
     const index = rebuild ? buildKeyIndex(next.items, next.itemKey) : undefined;
     if (index && pinned !== undefined && !index.lookup.has(pinned)) {
       const node = nodes.get(pinned);
@@ -171,6 +194,8 @@ export function createWindowController<T>(
         tree = new HeightIndex(keys.map(key => measured.get(key) ?? estimate));
       }
       active = { ...next };
+      buffered = !!next.buffered && !next.geometryWorker;
+      jumpedAway = false;
       native = (next.mode ?? 'auto') === 'auto' && keys.length <= positive(next.nativeThreshold, 40);
       configurePlanner(rebuild);
     });
@@ -196,7 +221,7 @@ export function createWindowController<T>(
     if (changes.length) anchored(() => {
       for (const [i, size] of changes) tree.set(i, size);
       planner?.patch(changes);
-    });
+    }, buffered && !jumpedAway && changes.every(([i]) => i >= first && i < end));
   }
 
   // Without ResizeObserver sample on mount, explicit updates and resize, never on a timer.
@@ -219,7 +244,7 @@ export function createWindowController<T>(
       });
     } else if (h !== height) {
       height = h;
-      render(viewport.scrollTop, true);
+      render(viewport.scrollTop, 'refresh');
     }
     if (!observer) sample();
   }
@@ -251,14 +276,17 @@ export function createWindowController<T>(
     const key = element ? reverse.get(element) : undefined;
     if (key === pinned || (key !== undefined && !lookup.has(key))) return;
     pinned = key;
-    render(viewport.scrollTop, true);
+    render(viewport.scrollTop, 'refresh');
   }
   const focusIn = (event: FocusEvent) => focus(event.target);
   const focusOut = (event: FocusEvent) => focus(event.relatedTarget);
   function scroll() {
-    if (pending?.clipped === viewport.scrollTop) return;
-    cancelSeek();
-    render();
+    const top = viewport.scrollTop;
+    if (pending) {
+      if (pending.clipped === top) return;
+      cancelSeek();
+    }
+    render(top);
   }
 
   update(options);

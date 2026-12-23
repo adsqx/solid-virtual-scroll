@@ -1,0 +1,76 @@
+{
+  "browser": "158.0.8127.0",
+  "baseline": "7125e34805f8869de5fedcf3efc17cf9465e0cac",
+  "buffered": true,
+  "viewport": {
+    "width": 1280,
+    "height": 800
+  },
+  "native": {
+    "height": 320,
+    "width": 428,
+    "max": 121620
+  },
+  "samples": [
+    {
+      "mode": "read",
+      "steps": 24,
+      "impl": "baseline",
+      "batches": 0,
+      "added": 0,
+      "removed": 0,
+      "peak": 7,
+      "passed": 5
+    },
+    {
+      "mode": "read",
+      "steps": 24,
+      "impl": "current",
+      "batches": 0,
+      "added": 0,
+      "removed": 0,
+      "peak": 7,
+      "passed": 5
+    },
+    {
+      "mode": "read",
+      "steps": 96,
+      "impl": "baseline",
+      "batches": 9,
+      "added": 11,
+      "removed": 11,
+      "peak": 9,
+      "passed": 5
+    },
+    {
+      "mode": "read",
+      "steps": 96,
+      "impl": "current",
+      "batches": 5,
+      "added": 11,
+      "removed": 11,
+      "peak": 9,
+      "passed": 5
+    },
+    {
+      "mode": "seek",
+      "steps": 24,
+      "impl": "baseline",
+      "batches": 16,
+      "added": 102,
+      "removed": 102,
+      "peak": 8,
+      "passed": 5
+    },
+    {
+      "mode": "seek",
+      "steps": 24,
+      "impl": "current",
+      "batches": 14,
+      "added": 97,
+      "removed": 97,
+      "peak": 8,
+      "passed": 5
+    }
+  ]
+}

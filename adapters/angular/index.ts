@@ -99,6 +99,7 @@ export class VirtualList<T> implements OnChanges, OnDestroy, ListHandle {
   readonly nativeThreshold = input<number>();
   readonly estimate = input<number>();
   readonly geometryWorker = input<boolean>();
+  readonly buffered = input<boolean>();
 
   protected readonly itemTemplate = contentChild<TemplateRef<VirtualItemContext<T>>>(TemplateRef);
   protected frame: WindowFrame<T> = { rows: [], after: 0, total: 0 };
@@ -118,7 +119,7 @@ export class VirtualList<T> implements OnChanges, OnDestroy, ListHandle {
     const options: WindowOptions<T> = {
       items: this.items(), itemKey: this.itemKey(), mode: this.mode(),
       budget: this.budget(), overscan: this.overscan(), nativeThreshold: this.nativeThreshold(),
-      estimate: this.estimate(), geometryWorker: this.geometryWorker(),
+      estimate: this.estimate(), geometryWorker: this.geometryWorker(), buffered: this.buffered(),
     };
     this.applyingInputs = true;
     try {

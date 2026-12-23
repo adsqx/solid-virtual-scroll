@@ -3,6 +3,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { revision, serve } from './serve.mjs';
 
 const compare = process.argv.includes('--compare');
+const buffered = process.argv.includes('--buffered');
 const { server, url } = await serve(0, compare);
 const targets = [.18, .51, .91, .21, .73, .02, .38, .68, .01, .59, .24, 0];
 const viewport = { width: 1080, height: 760 };
@@ -74,7 +75,7 @@ async function capture(page, cdp, mode, max) {
 try {
   browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
   const page = await browser.newPage({ viewport, colorScheme: 'light', deviceScaleFactor: 1 });
-  await page.goto(url + '/?cli');
+  await page.goto(url + (buffered ? '/?cli&buffered' : '/?cli'));
   const cdp = await page.context().newCDPSession(page);
   const { max } = await page.evaluate(() => window.lab.prepare('react', 1000));
   if (compare) await page.evaluate(async () => { window.baseline = (await import('/baseline.js')).VirtualList; });
@@ -84,7 +85,7 @@ try {
   }
   console.table(rows.map(({ ink, ...metrics }) => metrics));
   await mkdir('artifacts', { recursive: true });
-  const report = { browser: browser.version(), baseline: compare ? revision : null, viewport, targets, rows };
+  const report = { browser: browser.version(), baseline: compare ? revision : null, buffered, viewport, targets, rows };
   await writeFile('artifacts/host-jumps.json', JSON.stringify(report, null, 2) + '\n');
   if (rows.some(x => x.frames < 2 || x.settledGaps || (x.mode !== 'baseline' && x.blankFrames))) {
     throw Error('Inspect the captured frame counts in artifacts/host-jumps.json');

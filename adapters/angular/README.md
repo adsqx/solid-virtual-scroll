@@ -53,6 +53,13 @@ the shared geometry Worker. Angular owns the DOM in both modes. During
 server rendering the viewport is empty until a browser can measure it.
 Browser search and printing only see mounted items.
 
+The default window starts refilling as the viewport enters the last
+spare row. Experimental `[buffered]="true"` waits until the viewport
+leaves the contiguous mounted rows. This shared controller policy reduced
+layout passes in a React reading trace but increased task time on long
+seeks. Measure your own Angular workload before enabling it.
+`[geometryWorker]="true"` keeps the default refill policy.
+
 After building, run `node --test scripts/angular.test.mjs` to check the
 compiled Angular entry, typed templates, native scroll, measured jumps,
 keyed reorders, retained focus, sparse windows and teardown.

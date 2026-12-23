@@ -33,9 +33,20 @@ so store persistent edits by item key. The component also exports the alias
 `VirtualScroll`.
 
 The shared window controller measures rendered rows with `ResizeObserver`.
-When native scrolling exposes an unmounted range, a synchronous snapshot
-notification lets React commit the new window before paint. Ordinary
-measurements can still batch. The adapter needs only the React peer.
+By default, it starts refilling the window as the viewport enters the
+last spare row. A scroll beyond the mounted range immediately signals the
+new snapshot so React can cover the gap before paint. Measurements can
+batch. A retained focus key beyond a spacer does not extend the buffer.
+
+The experimental `buffered={true}` prop waits until the viewport leaves
+the contiguous mounted rows. It reduced layout passes in a long reading
+test but increased renderer task time during long seeks. Keep the default
+for frequent jumps. With buffering on, a row shrinking during ordinary
+reading can signal a gap immediately. After a distant jump the new height
+estimates can still be corrected in a batch. `geometryWorker` takes
+precedence over `buffered`.
+
+The adapter needs only the React peer.
 It renders an empty viewport during SSR and measures after hydration.
 `estimate` is an initial height hint in pixels. A jump to an unmeasured row
 uses that estimate. Native scrolling and keyboard focus stay on the page.

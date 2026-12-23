@@ -25,13 +25,18 @@ const angular = {
   },
 };
 
-// Only the opt-in paired run needs Git history. Resolve the old adapter's
-// imports against the same built controller and React used by the new adapter.
-export const revision = '961d11726815bf820496d1d660790b78fad343db';
+// The historical jump diagnosis swaps only the adapter. An optional built
+// checkout also swaps its controller, while sharing one React runtime.
+const before = process.env.HOST_BASELINE;
+export const revision = before
+  ? execFileSync('git', ['-C', before, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()
+  : '961d11726815bf820496d1d660790b78fad343db';
 const previous = {
   name: 'previous-react',
   setup(builder) {
-    builder.onResolve({ filter: /^previous-react$/ }, () => ({ path: 'adapter', namespace: 'baseline' }));
+    builder.onResolve({ filter: /^previous-react$/ }, () => before
+      ? { path: resolve(before, 'dist/adapters/react/index.js') }
+      : { path: 'adapter', namespace: 'baseline' });
     builder.onLoad({ filter: /.*/, namespace: 'baseline' }, () => ({
       contents: execFileSync('git', ['show', revision + ':adapters/react/index.tsx']),
       resolveDir: resolve('dist/adapters/react'), loader: 'tsx',
@@ -45,6 +50,7 @@ async function assets(compare) {
       react: 'artifacts/host-apps/react.js', angular: 'artifacts/host-apps/angular.js',
       ...(compare ? { baseline: 'previous-react' } : {}),
     },
+    ...(compare && before ? { alias: { react: resolve('node_modules/react') } } : {}),
     outdir: 'artifacts/hosts', write: false, bundle: true, minify: true,
     splitting: true, format: 'esm', target: 'es2022', plugins: [angular, previous],
     define: { 'process.env.NODE_ENV': '"production"', ngDevMode: 'false', ngJitMode: 'false' },

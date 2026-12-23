@@ -149,7 +149,7 @@ test("strict React consumer compiles the documented API and infers row and index
   assert.ok(sample);
   writeFileSync(file, sample[1] + `
     const rows: readonly Message[] = [];
-    <VirtualList items={rows} itemKey={item => item.id}>
+    <VirtualList buffered items={rows} itemKey={item => item.id}>
       {(item, index) => {
         // @ts-expect-error Item is a Message.
         item.unknownField;
@@ -210,4 +210,28 @@ test('server output hydrates without measuring or subscribing on the server', as
   assert.deepEqual(errors, []);
   assert.equal(rows().length, 8);
   assert.equal(row(0).textContent, 'row 0');
+});
+
+test('React opt-in retains the whole buffer until a scroll or a shorter row exposes a gap', async t => {
+  const { viewport } = mount(t, { buffered: true }, true);
+  const focus = row(0).firstChild;
+  commit(() => focus.focus());
+  const before = rows();
+  viewport.scrollTop = 60;
+  viewport.dispatchEvent(new window.Event('scroll'));
+  // Let an ordinary scheduled render finish before checking for DOM churn.
+  await new Promise(resolve => setImmediate(resolve));
+  const after = rows();
+  assert.equal(after.length, before.length);
+  before.forEach((node, i) => assert.equal(after[i], node));
+
+  const edge = row(7);
+  const observer = [...observers].find(o => o.targets.has(edge));
+  observer.callback([{ target: edge, borderBoxSize: [{ blockSize: 5 }] }]);
+  await new Promise(resolve => queueMicrotask(resolve));
+  assert.ok(row(8), 'cover the gap from the smaller border box before paint');
+  assert.equal(document.activeElement, focus);
+  assert.equal(row(0), before[0]);
+  assert.equal(row(2).style.marginBlockStart, '20px');
+  assert.equal(rows().length, 9, 'eight contiguous rows plus the retained focus key');
 });
