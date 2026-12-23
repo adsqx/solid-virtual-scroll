@@ -38,7 +38,7 @@ await writeFile(join(dir,'vite.config.mjs'), "import solid from 'vite-plugin-sol
 await writeFile(join(dir,'main.tsx'), `import { render } from 'solid-js/web';
 import { createSignal } from 'solid-js';
 import { VirtualList, HeightIndex, type ListHandle } from '${library}';
-declare global { interface Window { consumer?: {handle: ListHandle; totalExample: number}; consumerSettled?: true; configure?: (mode:'auto'|'window',threshold:number)=>void } }
+declare global { interface Window { consumer?: {handle: ListHandle; totalExample: number}; consumerSettled?: true; configure?: (mode:'auto'|'window',threshold:number)=>void; replaceFirst:(text:string)=>void } }
 const items = Array.from({length: 120}, (_, id) => ({id, text: ['A short row.', 'Longer and longer text. '.repeat(39), 'Zażółć gęślą jaźń. 日本語で送る。 '.repeat(10)][id % 3]}));
 const query = new URLSearchParams(location.search);
 const estimator = query.get('estimator');
@@ -46,9 +46,11 @@ const selected = estimator === 'canvas' || estimator === 'pretext' ? estimator :
 const geometry = query.has('geometry');
 const [mode,setMode]=createSignal<'auto'|'window'>('window');
 const [threshold,setThreshold]=createSignal(40);
+const [records,setRecords]=createSignal(items);
+window.replaceFirst=text=>setRecords(rows=>rows.map((row,i)=>i===0?{...row,text}:row));
 window.configure=(m,t)=>{setMode(m);setThreshold(t);};
 render(() => <VirtualList
-  id="consumer" mode={mode()} nativeThreshold={threshold()} items={items} key={item => item.id}
+  id="consumer" mode={mode()} nativeThreshold={threshold()} items={records()} key={item => item.id}
   text={item => item.text} label="Clean consumer"
   estimator={selected} worker={!!estimator} geometry={geometry ? 'worker' : 'main'}
   style={{height:'360px', width:'460px', font:'14px/20px sans-serif'}}
@@ -118,6 +120,28 @@ try {
         if (geometry) assert.equal(facts.stats.geometryFallbacks,0);
         if (estimator !== 'pretext') assert.ok(scriptRequests.every(url => !url.includes('pretext-')), 'unexpected Pretext chunk');
         if(!estimator&&!geometry){
+          // A stable-size keyed row will not deliver another ResizeObserver entry.
+          // An immutable field update must not turn its measured height back into an estimate.
+          const checkNextRow = async (label) => {
+            await page.evaluate(() => window.consumer.handle.scrollToIndex(1));
+            const delta = await page.evaluate(() => {
+              const view = document.querySelector('#consumer');
+              return view.querySelector('[data-index="1"]').getBoundingClientRect().top -
+                (view.getBoundingClientRect().top + view.clientTop);
+            });
+            assert.ok(Math.abs(delta) <= 1, label + ': next row offset ' + delta + 'px');
+            await page.evaluate(() => window.consumer.handle.scrollToIndex(0));
+          };
+          const first = page.locator('#consumer [data-index="0"]');
+          await checkNextRow('initial measurement');
+          await page.evaluate(() => window.replaceFirst('A short edit.'));
+          await first.getByText('A short edit.', {exact:true}).waitFor();
+          await checkNextRow('same-height immutable update');
+          const initialHeight = await first.evaluate(el=>el.getBoundingClientRect().height);
+          await page.evaluate(() => window.replaceFirst('A longer update. '.repeat(50)));
+          await page.waitForFunction(oldHeight=>document.querySelector('#consumer [data-index="0"]').getBoundingClientRect().height>oldHeight+30,initialHeight);
+          await page.evaluate(() => new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+          await checkNextRow('height-changing immutable update');
           const count=()=>document.querySelectorAll('[data-vrow]').length;
           for(const [strategy,threshold,all] of [['auto',150,true],['window',150,false],['auto',150,true],['auto',40,false]]){
             await page.evaluate(([mode,n])=>window.configure(mode,n),[strategy,threshold]);
