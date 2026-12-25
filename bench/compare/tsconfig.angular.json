@@ -10,9 +10,8 @@
     "experimentalDecorators": true,
     "rootDir": "apps",
     "outDir": "out/ngc",
-    "baseUrl": ".",
     "paths": {
-      "@angular/*": ["node_modules/@angular/*"],
+      "@angular/*": ["./node_modules/@angular/*"],
       "solid-variable-scroll-lab/angular": ["../../dist/adapters/angular/index"]
     }
   },

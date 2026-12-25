@@ -1,11 +1,12 @@
 #!/bin/sh
-# Every timing run behind the README tables, one short process at a time.
-# Usage: CHROMIUM_PATH=... ./run-all.sh [output-directory] [lock-file]
+# Every run behind the README tables, one short process at a time.
+# Usage: CHROMIUM_PATH=... ./run-all.sh [output-directory]
+# RUNNER prefixes each timing process, for example "flock /tmp/bench.lock" on a shared host.
 set -e
 cd "$(dirname "$0")"
 out=${1:-results}
-lock=${2:-/tmp/virtual-scroll-bench.lock}
-run() { flock "$lock" node perf.mjs "$@"; }
+run() { $RUNNER node perf.mjs "$@"; }
+node sizes.mjs
 for framework in solid react angular; do
   for count in 10000 100000; do
     run mount --fw $framework --count $count --reps 5 --out "$out/mount-$framework-$count.json"
