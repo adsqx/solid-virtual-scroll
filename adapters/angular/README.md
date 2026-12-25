@@ -1,4 +1,4 @@
-# VirtualList for Angular 20.3
+# VirtualList for Angular
 
 Import the standalone component from the built Angular entry. Give the
 `virtual-list` host a finite height and supply a stable, unique string or

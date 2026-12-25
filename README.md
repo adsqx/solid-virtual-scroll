@@ -1,77 +1,22 @@
 # Virtual Scroll for Solid, React and Angular
 
-Supply records, a stable key and a row renderer. A native scroll surface and
-`ResizeObserver` handle wrapping, images and later size changes. No row height
-is required. The same measured height index, budget, sparse gap and key
-selection functions serve all three frameworks.
+A list component which keeps only the visible rows in the document. Give it
+records, a stable key per record and a row renderer. Row heights are not
+needed: rows are measured, and may wrap, load images or change size later.
+Scrolling is the browser's own.
 
-| Framework | Import | Stable key | Renderer |
+| Framework | Import | Key | Row |
 | --- | --- | --- | --- |
 | Solid 1.9 | `solid-variable-scroll-lab` | `key` or `itemKey` | accessor callback |
 | [React 19](adapters/react/README.md) | `solid-variable-scroll-lab/react` | `itemKey` | child callback |
-| [Angular 20.3](adapters/angular/README.md) | `solid-variable-scroll-lab/angular` | `[itemKey]` | typed projected template |
+| [Angular 20.3 to 22](adapters/angular/README.md) | `solid-variable-scroll-lab/angular` | `[itemKey]` | typed template |
 
-The root keeps the existing Solid API. React and Angular use a shared DOM
-controller, also available at `solid-variable-scroll-lab/window-controller`.
-Each adapter imports only its own framework. The packed consumer test installs
-each entry in isolation with its own peers. With framework code external and
-worker chunks deferred, the packed build measured 4,311 initial gzip
-bytes for React, 5,792 for Angular and 5,349 for Solid.
-Angular uses partial compilation.
-Final application sizes depend on the linker and bundler.
+## Install
 
-Choose `mode="auto"` for the same behavior on every host. It keeps up to 40
-rows mounted natively and windows larger lists. React and Angular default to
-auto. Solid keeps its existing window default. All support `estimate` as a
-hint, dynamic overscan of two per side by default, an explicit soft `budget`
-such as 40, retained focus, `scrollToIndex`, append retention and on-demand
-`geometryWorker`. Solid additionally exposes text estimation, invalidation and
-diagnostic counters. For chat, keep message state outside the window and render
-one field per mounted row. The [Markdown comparison](bench/CHAT.md) and
-[placement and peer runs](bench/FRAMEWORKS.md) describe the tradeoffs.
+Install from Git, pinned to a commit you have reviewed (`prepare` builds the
+package), or run `npm pack` here and install the `.tgz`. Frameworks are optional peer dependencies.
 
-## Compare React and Angular scroll performance
-
-Run `npm run bench:hosts:browser` after installing the locked dependencies to compare native rows, VirtualList, TanStack Virtual and virtua on the same variable-height text. Run `CHROMIUM_PATH=/path/to/chromium npm run bench:hosts` for repeated renderer task and thread-time measurements. See the [interactive benchmark and protocol](bench/hosts/README.md) and [framework measurements](bench/FRAMEWORKS.md).
-
-**React and Angular keep the one-row refill reserve by default.**
-For reading-heavy lists, try the experimental `buffered={true}` prop in
-React or `[buffered]="true"` in Angular. It waits until the viewport leaves
-the mounted range. The geometry worker always uses the default policy.
-In [React trials at 1,000 rows](bench/FRAMEWORKS.md#buffered-scrolling),
-long reads required five layouts instead of nine, but long seeks took
-more renderer task time. The host benchmark uses the default unless
-you add `--buffered`.
-
-To check for blank React frames during distant jumps, run
-`CHROMIUM_PATH=/path/to/chromium npm run bench:hosts:jumps -- --compare`.
-In the [React jump test](bench/FRAMEWORKS.md#react-jump-fix), 12 of 25
-captured frames were blank before the change and none of 13 after it.
-
-## Try it locally
-
-Requires Node 24 (the unit runner uses native TypeScript stripping).
-
-```sh
-npm ci
-npm test
-npm run test:adapters
-npm run test:packed
-npm run typecheck
-npm run demo
-```
-
-Open the loopback address printed by Vite. Try 80 and 5,000 records, switch between Native, Window and Append, and compare the same deterministic text. The demo never sends your data to an external service. To build both release artifacts:
-
-```sh
-npm run build
-npm run build:demo
-npm pack
-```
-
-Install the local `.tgz` with the matching framework. A Git install runs the build in `prepare`. Pin a reviewed commit when installing from Git.
-
-## Use with Solid
+## Use
 
 ```tsx
 import { VirtualList, type ListHandle } from 'solid-variable-scroll-lab';
@@ -80,161 +25,217 @@ type Message = { id: string; body: string };
 export function Messages(props: { rows: readonly Message[] }) {
   let list: ListHandle | undefined;
   return <>
-    <button onClick={() => list?.scrollToIndex(120)}>Jump to record 121</button>
-    <VirtualList
-      style={{height: '65vh'}}
-      label="Conversation"
-      items={props.rows}
-      key={row => row.id}
-      budget={16}
-      onReady={handle => { list = handle; }}
-    >
+    <button onClick={() => list?.scrollToIndex(props.rows.length - 1)}>Latest</button>
+    <VirtualList style={{ height: '65vh' }} label="Conversation"
+      items={props.rows} key={row => row.id} onReady={handle => { list = handle; }}>
       {row => <article>{row().body}</article>}
     </VirtualList>
   </>;
 }
 ```
 
-The **viewport**, not the items, needs a definite height. An ordinary DOM row is rendered, not a virtual DOM description. Solid's reactive accessors `row()` and `index()` let the same keyed node survive reorders. Use unique, stable keys; replace records when their offscreen content changes. Accessible list roles, full-list positions and set size are supplied. The viewport accepts normal keyboard scrolling. A focused row stays mounted until focus leaves it, even outside the window. Native browser find/print cannot see unmounted rows; use the full DOM for accessibility workflows that need the entire document.
+The viewport needs a definite height; the rows do not. `VirtualScroll` is
+another name for the same component. React and Angular examples are in the
+adapter READMEs.
 
-### Choose retention; row placement is shared
+## Options
 
-| Option | What stays in the document |
+| Option | Meaning |
 | --- | --- |
-| Native baseline (demo) | Every row, ordinary DOM, no observers/estimators/workers. |
-| `mode="auto"` | When there are at most `nativeThreshold` rows (40 by default), mount all of them. Larger lists use the virtual window. |
-| `mode="window"` (default) | Visible rows plus overscan up to a target of `budget` rows. The target is **soft**: all visible rows and the focused row win. |
-| `mode="append"` | Every row that was mounted stays mounted until removed from the dataset. Jumping over unvisited rows does not materialize them. Memory grows with exploration. |
+| `mode` | `window`: visible rows plus overscan. `append`: rows stay mounted once visited, so memory grows. `auto`: every row up to `nativeThreshold`, then a window. Default: `window` in Solid, `auto` in React and Angular. |
+| `nativeThreshold` | Row count up to which `auto` renders everything. Default 40. |
+| `overscan` | Extra rows on each side. Default 2. |
+| `budget` | A soft target of mounted rows instead of `overscan`. Visible rows and the focused row always win. |
+| `estimate` | Height hint in px for unmeasured rows. Without it they take the median of the first measured rows. |
+| `geometryWorker` | Calculate ranges in a Worker. |
+| `buffered` | React and Angular, experimental: refill only when the mounted rows are used up. See [measurements](bench/FRAMEWORKS.md#buffered-scrolling). |
 
-The production component keeps rows in normal flow with space for omitted rows. The legacy `placement` prop (including `"transform"` and `"block"`) still type-checks, but all spellings now select exactly the same renderer, not CSS transforms. If you styled absolute/translated internals, remove those overrides. There is no custom scrolling: pointer, wheel, touch and keyboard use the same native scroll surface. An update to the height index preserves the first visible **key** and its intra-row offset when possible. A Fenwick tree indexes measured heights in O(log n) per changed row or offset lookup. The full index uses O(n) memory even in window mode.
+The handle has `scrollToIndex(index)`. In Solid it also has `invalidate()`
+(external CSS changed the fonts) and `stats()`.
 
-If you omit `budget`, the target is derived from the currently visible count and `overscan` (two additional rows on each side by default). An explicit `budget` remains a soft total row target. For deeper performance rationale, see [the tuned iteration](PERFORMANCE-ITERATION.md).
+### Solid only
 
-### Main thread or Worker
+| Option | Meaning |
+| --- | --- |
+| `text`, `estimator` | Predict heights from each record's text: `coarse` (default), `canvas`, or `pretext` (loads [Pretext 1.0.0](https://github.com/chenglou/pretext) on demand). |
+| `font`, `lineHeight`, `paddingX`, `paddingY` | The text box the prediction should match. Paddings are totals in px. |
+| `worker`, `geometry`, `execution` | Move text estimation, range calculation, or both (`execution="worker"`) off the main thread. |
+| `onReady`, `onEstimatesSettled` | The handle, and the end of the first estimation. |
+| `placement` | Deprecated. All values use the same in-flow spacers. |
 
-Leave `execution="main"` (default) or set `execution="worker"` for both text and viewport computation:
+Workers are created from Blob or data URLs, so a strict `worker-src` policy
+blocks them; the list then works on the main thread. A Worker adds startup
+and message cost and is not a speedup by itself. Estimator accuracy and cost:
+[bench/ACCURACY.md](bench/ACCURACY.md).
 
-```tsx
-<VirtualList execution="worker" items={records} key={r => r.id}
-  text={r => r.description} estimator="pretext" style={{height: '65vh'}}>
-  {r => <article>{r().description}</article>}
-</VirtualList>
-```
+## Behaviour
 
-For experiments, `worker={false|true}` overrides **text estimation** only; `geometry="main"|"worker"` independently overrides range/position calculation. In worker mode a separate numeric planner mirrors the prefix index, coalesces range requests, and returns a row window and prefix offsets. A matching reply drives row selection and placement; outdated replies are discarded. While pending, the previous range can be reused only if it covers the viewport. After a large jump, resize or worker failure the main index can fill the viewport immediately. This trades an additional O(n) index and message transfers for the ability to move range calculations off the UI thread; it does **not** make an O(log n) operation intrinsically faster. DOM rendering, ResizeObserver, focus and scroll anchoring always remain on the main thread.
+- The first visible record stays in place when records are prepended or rows
+  above change height. At a scroll position of exactly 0 the list behaves like
+  a plain scroll box: prepended records appear at the top. For chat history,
+  load older messages shortly before the reader reaches the top.
+- After `scrollToIndex`, the target stays put while rows are measured, until
+  the user scrolls or the records change. An end reached by the End key or the
+  scrollbar stays the end.
+- Rows have `role="listitem"` with their position in the full list. A focused
+  row stays mounted until focus leaves it. The browser's find and print see
+  mounted rows only.
+- Keys must be unique and stable. Replace a record object when it changes.
+- Vertical element scrolling only: no window scrolling, horizontal lists,
+  grids or masonry. Server rendering gives an empty viewport in React and
+  Angular; the Solid entry is client-only (import it dynamically under SSR).
+  Very tall lists hit the browser's maximum element height.
 
-### Optional text estimators
+## Size
 
-Omit `text` for arbitrary JSX: the initial fallback is 48px, followed by authoritative DOM measurements. With a text projection, the default is `estimator="coarse"`, `worker={false}`. Configure predictions to match the *actual* text content box:
+Bytes of a basic list, gzip -9 (brotli in [results](bench/compare/results/sizes.json)):
+the symbols an application imports, minified by Vite 7, framework runtime and
+RxJS external.
 
-```tsx
-<VirtualList
-  items={messages} key={m => m.id} style={{height:'480px'}}
-  text={m => m.body} estimator="pretext" worker
-  font="14px Arial" lineHeight={20} paddingX={24} paddingY={24}
->
-  {m => <div style={{
-    font:'14px/20px Arial', padding:'12px',
-    'white-space':'pre-wrap', 'overflow-wrap':'anywhere'
-  }}>{m().body}</div>}
-</VirtualList>
-```
+| Library | Solid | React | Angular |
+| --- | ---: | ---: | ---: |
+| **This library** | 6,225 | 5,290 | 6,308 |
+| virtua | 4,703 | 4,245 | 5,770 |
+| react-window | | 6,619 | |
+| TanStack Virtual | 12,964 | 13,427 | 13,386 |
+| react-virtuoso | | 20,836 | |
+| Angular CDK scrolling (fixed heights) | | | 7,989 |
+| @solid-primitives/virtual (fixed heights) | 689 | | |
 
-- **Coarse** estimates line count from character count, width and font size. It is intentionally imprecise, especially for variable glyph widths or complex scripts.
-- **Canvas** approximates wrapping with `measureText`; it is not the browser's CSS layout algorithm.
-- **Pretext** lazily loads the pinned [Pretext 1.0.0](https://github.com/chenglou/pretext) engine and calls `prepare` / `layout`. No Pretext payload or worker is requested on the default path. If a prediction fails, the DOM observer corrects the mounted row’s height.
-- **Text Worker** is opt-in. This worker predicts batched text heights only (no worker reads DOM). Geometry uses a separate worker only when enabled. Cancellation/generation checks discard stale results after resizing or changing data. It falls back to main-thread prediction if unavailable or when server-provided web fonts are only installed in the document. An idle text worker terminates. The geometry worker is disposed with the list. The distributed worker factories create module workers from Blob/data URLs; a strict worker-src policy may block them. In that case the list stays functional on the main thread; do not weaken your CSP just to turn workers on. A worker does not make all processing free: startup, message transfer and updating the index still cost time.
-- `paddingX` / `paddingY` are **totals**, in pixels. If a complex row includes arbitrary markup, asynchronously loaded media, trailing blank lines or fonts that differ from the prediction, expect errors before observation. Provide image dimensions when possible. On font load and width changes the geometry is re-estimated. Call `handle.invalidate()` when external CSS changes font metrics without a browser font-loading event.
-- `handle.stats()` returns counters. Estimate elapsed time includes async waiting, not exclusively CPU. Measured-row error is sampled against the hint available on first observation (not a clean estimator-only oracle). See the separate accuracy benchmark.
+virtua is 0.5 to 1.5 KB smaller. This library's figure includes Vite's preload
+helper (about 0.6 KB), which its lazy chunks need and which an application
+with any other lazy import already has. The Solid text estimators, up to 89 KB
+gzip with Pretext, load only when used.
 
-## Validate and measure
+## Speed
 
-In our controlled Chromium plain-text run, Pretext matched all tested row heights; the coarse estimate matched 63% of wrapped rows and 17% of multilingual rows. All three matched the short-text height. That is a reason to consider Pretext for precise jumps in text-heavy views, **not** to charge every small list for the dependency. See [accuracy, startup costs, exact corpus and raw results](bench/ACCURACY.md).
+Variable heights, main-thread milliseconds, lower is better: median (range).
+`Mount` is all work until the list is up and idle. `Read` scrolls 90 frames at
+120 px, `Fling` 90 frames at 1,500 px, both with the CPU throttled 4 times.
+`all rows` is the framework rendering every row without a library.
 
-See [benchmark methodology](bench/README.md) for reproduction and interpretation. Run performance tests on a production build, not the Vite dev server. Use the same row markup, dimensions, dataset and trajectory for native and virtual lists. Compare first render, time to all estimates, retained mounts and steady frame intervals separately. A natural 60 Hz frame ceiling, cached fonts and a fast host can mask differences. There is no single correct threshold for all devices and row renderers. Append-only is a retention policy, **not** a memory optimization.
+| | Library | Mount 10,000 | Mount 100,000 | Heap, 100,000 | Read | Fling |
+|---|---|---:|---:|---:|---:|---:|
+| Solid | **this library** | 24 (19–31) | 52 (47–89) | 2.7 MB | 769 (531–1,178) | 1,182 (928–1,411) |
+| Solid | TanStack Virtual | 37 (32–44) | 59 (47–109) | 0.9 MB | 1,230 (780–1,416) | 1,166 (856–1,258) |
+| Solid | virtua | 24 (19–33) | 32 (21–49) | 1.3 MB | 1,212 (965–1,218) | 1,392 (1,318–1,582) |
+| Solid | all rows | 352 (310–452) | — | — | 1,079 (860–1,314) | 3,059 (2,527–3,161) |
+| React | **this library** | 41 (28–50) | 54 (43–72) | 2.6 MB | 1,279 (789–1,677) | 1,362 (1,091–1,377) |
+| React | TanStack Virtual | 42 (38–47) | 57 (42–77) | 1.0 MB | 1,463 (1,073–1,801) | 1,272 (1,049–2,000) |
+| React | virtua | 35 (23–59) | 37 (34–47) | 1.4 MB | 1,521 (1,128–1,661) | 1,930 (1,693–1,948) |
+| React | react-virtuoso | 51 (34–65) | 46 (39–60) | 0.8 MB | 1,390 (1,193–1,771) | 1,938 (1,309–2,076) |
+| React | react-window | 42 (29–78) | 52 (38–72) | 0.6 MB | 1,383 (1,103–1,874) | 2,430 (1,697–3,598) |
+| React | all rows | 405 (293–535) | — | — | 1,139 (1,033–1,418) | 2,509 (2,220–3,625) |
+| Angular | **this library** | 49 (31–70) | 54 (51–107) | 2.8 MB | 920 (797–1,652) | 1,640 (1,440–1,969) |
+| Angular | TanStack Virtual | 46 (35–66) | 47 (40–49) | 1.1 MB | 1,748 (1,346–2,382) | 2,584 (1,547–2,635) |
+| Angular | virtua | 45 (38–76) | 36 (35–52) | 1.7 MB | 2,636 (2,259–2,745) | 3,397 (2,678–3,612) |
+| Angular | all rows | 474 (369–634) | — | — | 1,786 (1,340–2,134) | 2,514 (2,509–3,243) |
+
+Where this library loses or only ties:
+
+- Heap at 100,000 rows: about 1.5 to 4 times that of the others, because it
+  keeps a key index and a height index for every record.
+- Mounting 100,000 rows: virtua is faster in all three frameworks.
+- Flings: level with TanStack Virtual in Solid and React.
+- Fixed 40 px rows (below): libraries told the height can skip measuring, and
+  several are cheaper there. This library always measures.
+
+| | Library | Read | Fling |
+|---|---|---:|---:|
+| Solid | **this library** | 651 (648–1,851) | 1,808 (1,596–2,287) |
+| Solid | TanStack Virtual | 1,481 (1,287–1,509) | 1,354 (967–1,390) |
+| Solid | virtua | 1,944 (999–1,956) | 2,121 (1,394–2,548) |
+| Solid | solid-primitives | 910 (682–1,455) | 843 (775–884) |
+| React | **this library** | 1,203 (979–1,882) | 1,513 (1,031–1,784) |
+| React | TanStack Virtual | 1,869 (1,179–2,451) | 2,028 (1,449–2,484) |
+| React | virtua | 1,588 (1,173–1,820) | 1,995 (1,243–3,643) |
+| React | react-virtuoso | 1,133 (907–2,353) | 1,121 (988–1,407) |
+| React | react-window | 1,261 (1,074–1,379) | 1,462 (1,379–1,635) |
+| Angular | **this library** | 1,277 (1,090–1,643) | 1,395 (1,290–1,994) |
+| Angular | TanStack Virtual | 1,127 (949–1,358) | 1,079 (974–1,559) |
+| Angular | virtua | 2,209 (1,425–2,519) | 2,951 (1,619–4,275) |
+| Angular | Angular CDK | 1,686 (870–1,960) | 1,617 (1,055–2,084) |
+
+The host was a shared 4-core VM (Xeon 2.10 GHz, Chromium 159) with other work
+running, load up to 17. Treat differences inside the ranges as ties. Mount is
+5 runs, scrolling 3, in rotating order.
+
+At 1,500 px per frame, some frames were painted before their rows: Angular CDK
+in all 90 (fixed heights, zoneless application; zone.js was not measured),
+react-window in 17 (variable heights), virtua in 1. The other libraries, this one included, had none.
+
+## Behaviour compared
+
+10,000 rows of unknown height, the same in all three frameworks unless a range
+is shown.
+
+| Library | End key: rows short | Drag to end: rows short | Prepend mid-list | Prepend at top | Width 400 to 280 px: row shift | Scrollbar length error |
+| --- | ---: | ---: | --- | --- | ---: | ---: |
+| **This library** | 0 | 0 | held | moves | 20 px | -16% |
+| virtua (`shift`) | 55 to 80 | 4 | held | held | 20 px | -36% |
+| TanStack Virtual (`anchorTo: 'end'`) | 4,900 to 5,000 | 3 | held | held | 40 px | -32% |
+| react-virtuoso (`firstItemIndex`) | 166 | 10 | held | held | 60 px | -58% |
+| react-window | 0 | 4 | lost | lost | 254 px | -24% |
+
+`scrollToIndex` landed within 1 px in every library. The End key row is the
+real key in headless Chromium with smooth scrolling.
+
+## Reproduce
 
 ```sh
-npm run build:demo
-npm run preview
-# In another terminal, with an installed Chrome/Chromium:
-CHROMIUM_PATH=/path/to/chrome node scripts/smoke.mjs
-CHROMIUM_PATH=/path/to/chrome node bench/run.mjs standard
-# Build first; verify the packed artifact in isolated consumer apps too:
-CHROMIUM_PATH=/path/to/chrome node scripts/consumer.mjs
+npm ci && npm run build
+cd bench/compare && npm ci
+node sizes.mjs
+node build.mjs
+CHROMIUM_PATH=/path/to/chromium ./run-all.sh   # about 30 minutes, then prints every table
 ```
 
-### What the measurements actually support
+The compared versions are pinned in
+[bench/compare/package.json](bench/compare/package.json): TanStack Virtual
+core 3.22.2 (Solid 3.14.4, React 3.15.4, Angular 6.2.4), virtua 0.55.0 for
+Solid and 0.56.1 for React and Angular, react-window 2.5.7, react-virtuoso
+4.18.27, Angular CDK 20.2.14, @solid-primitives/virtual 0.2.7; Solid 1.9.21,
+React 19.3.1, Angular 20.3.26. Raw results are in
+[bench/compare/results](bench/compare/results). Each library uses its defaults
+and documented dynamic-height setup; TanStack and react-window, which require
+a size hint, get 60 px. The scrolling is scripted `scrollTop` in a headless
+desktop browser, not a finger on a phone.
 
-The selected version uses the lean **immediate** path. Its default library
-download is smaller, and sampled cold/warm startup improved without a clear
-steady seek winner. We deliberately did not ship post-paint estimation or the
-single transformed wrapper: the first distorted early input and the second did
-not beat the spacer. See [balanced release evidence](V4-FINDINGS.md),
-[full v3 details](bench/peers/V3-DETAILS.md), [grouped layout trial](bench/peers/GROUP-DETAILS.md)
-and [reproduce the studies](BENCH-REPRODUCTION.md).
+## Other entry points
 
-[Performance iteration and 288 matched measurements](PERFORMANCE-ITERATION.md): the tuned 16-row window reduced 5,000-row warm ready from **297 to 208 ms** and seek renderer CPU from **350 to 250 ms** without changing measured p95 frame interval. See the report for the native and peer trade-offs.
+- `solid-variable-scroll-lab/window-controller`: the DOM controller under the
+  React and Angular adapters.
+- `/height-index`: the measured height index alone.
+- `/native-window`: range geometry for a scroller you already own.
+  `new NativeWindow(count)` allocates nothing per item until a measured pitch
+  differs; `.set(i, height)`, then `.range(scrollY, viewportHeight, budget)`.
+- `/fixed-pitch-range`: `createFixedPitchRange(threshold, overscan)` for rows
+  with one CSS pitch. `/fixed-pitch-range/default` is the 64/7 preset.
 
-The links below are the original pre-tuning baseline experiments.
+## Develop
 
-[Full final results](bench/results/final.md) · [CSV](bench/results/final.csv) · [raw frames and counters](bench/results/final.json.gz) · [retention and memory chart](bench/results/final-memory.svg) · [independent TanStack / virtua comparison harness](bench/peers/README.md)
+Node 24.
 
-The final production-built demo ran in Chromium 158, 840 × 720, with a 320 px scrollport. We tested 24 configurations in three shuffled blocks, once on a fresh context and once on reload: **144 timed navigations**, plus separate memory/paint replays. The rows below compare a true full-DOM list against the default bounded window (16 rows, coarse estimates, main thread). Values are warm-reload medians. Startup distinguishes the **first visible rows** from **all initial estimates settled**; “scroll task” is renderer-main work over the same 32-step seek trace, not total system CPU.
+```sh
+npm ci
+npm run typecheck
+npm test
+npm run test:adapters
+npm run test:packed
+CHROMIUM_PATH=/path/to/chromium node scripts/consumer.mjs
+npm run demo
+```
 
-| Records | First visible rows: native / window | Estimates settled: native / window | Scroll task: native / window | Peak mounted: native / window |
-|---:|---:|---:|---:|---:|
-| 40 | 109 / 77 ms | 109 / 77 ms | 75 / 101 ms | 40 / 16 |
-| 80 | 87 / 125 ms | 87 / 125 ms | 45 / 157 ms | 80 / 16 |
-| 1,000 | 220 / 84 ms | 220 / 305 ms | 143 / 142 ms | 1,000 / 16 |
-| 5,000 | 884 / 133 ms | 884 / 293 ms | 225 / 163 ms | 5,000 / 16 |
+The browser checks run against the built demo: `npm run build:demo && npm run
+preview`, then `CHROMIUM_PATH=/path/to/chromium node scripts/smoke.mjs`. With
+npm 10.9, set `npm_config_foreground_scripts=false` for `test:packed` and
+`consumer.mjs`, or the build output lands in `npm pack --json`.
 
-- **No universal “virtualize at 40/80” rule.** For short/simple lists, start with plain DOM. Use a bounded window when initial rendering cost or the number of connected rows is the actual bottleneck. For the 5,000-row warm case, the first rows appeared much sooner with a window; median p95 frame interval was still about 16.8 ms **for both**, and the per-pair scroll-task advantage changed sign between runs. On a fresh browser context, the median *all-estimates-settled* time at 5,000 was 525 ms native versus 640 ms window. Different costs can point in different directions.
-- **Window size:** 16 is a starting point, not an automatic switch threshold. At 1,000 mixed records, windows of 8/16/40 mounted 8/16/40 rows in this viewport. Warm median scroll task was 156/142/256 ms, with p95 frame intervals of 16.8/16.7/16.8 ms. A taller viewport or shorter rows may legitimately exceed the requested budget. Use append-only to keep visited component state, not to conserve memory: its live rows grew **16 → 59 → 107 → 207** on a fixed 96-step forward read; the bounded 16-row list stayed at 16.
-- **Workers are opt-in.** Both the text worker and the independent numeric geometry worker ran; the latter can return a cached range/offset plan but never blocks native scrolling waiting for a reply. With the coarse estimator at 1,000 records, enabling the geometry worker raised warm median main-thread task time from 142 to 487 ms on the seek trace; Canvas cases were mixed. The two-worker Canvas run exposed two distinct worker V8 heaps (1.17 → 1.25 MiB combined on the separate reading trace). See the report for returned/accepted plans, main and worker heaps, process PSS/RSS, renderer CPU and paint/raster trace scopes. Offloading is not a guaranteed speedup.
-
-The [preliminary 52-configuration sweep](bench/results/prototype-block.md) compares spacer vs transform, budgets, append-only, three estimators and different text corpora, on the **earlier artifact** before optional geometry offload. It is one shuffled block (104 cold/warm runs), not an additional repetition of the final code. [Independent accuracy data](bench/ACCURACY.md) covers multilingual wrapping. These desktop measurements do not establish energy use, GPU utilization or performance on an actual mobile device.
-
-### Scope
-
-The UI entry is a client-side Solid build: SSR applications must use a client-only dynamic import instead of importing it on the server. This version targets vertical element scrolling in a modern browser with ResizeObserver. It does not provide window/document scrolling, horizontal lists, masonry, automatic network loading, server-rendered rows, or an exact offscreen DOM size oracle. `scrollToIndex` uses estimated offsets for unknown rows; after measuring it keeps the anchor where possible. If a key disappears, the browser may clamp the position. Very tall lists also inherit the browser's maximum layout dimension. Validate on your own Safari/iOS, Android hardware, assistive technology and actual row workload before shipping. No deployment, publishing or production change is required to run the lab.
+Earlier studies of placement, window size, Workers, memory and chat rows:
+[bench/README.md](bench/README.md), [framework hosts](bench/FRAMEWORKS.md),
+[stages](bench/STAGE-RESULTS.md), [chat](bench/CHAT.md),
+[peers](bench/peers/README.md), [final results](bench/results/final.md),
+[iteration](PERFORMANCE-ITERATION.md), [release evidence](V4-FINDINGS.md) and
+[how to repeat them](BENCH-REPRODUCTION.md).
 
 Bundled optional third-party code: [Pretext license](THIRD-PARTY-NOTICES.txt).
-
-### JSX composition and native flow
-
-```tsx
-import { VirtualScroll } from "solid-variable-scroll-lab";
-
-<VirtualScroll items={messages()} key={message => message.id}
-  text={message => message.body} budget={40} placement="spacer"
-  style={{ height: "65dvh" }}>
-  {(message, index) => <article>{index() + 1}. {message().body}</article>}
-</VirtualScroll>
-```
-
-The child is a **lazy row renderer**: Solid creates its JSX only for mounted keys.
-Passing an already evaluated array of DOM elements would defeat virtualization.
-The height above constrains the **viewport**, not any row. Measured height wins
-when text wraps, a font loads, or a child changes size. A budget (e.g. 16, 40
-or 80) is a target, not a reason to clip the viewport or discard keyboard focus.
-`VirtualList` is the same component and its existing API remains supported.
-
-* `spacer` (default): real before/after spacers with ordinary in-flow rows.
-* `spacer`, `block`, `transform`: compatible prop values for the same production renderer. Only the isolated positioning benchmark renders genuinely different layouts.
-
-An existing document-level scroll owner (e.g. a terminal with sticky rails) can
-import `NativeWindow` from `solid-variable-scroll-lab/native-window` without
-mounting another scrolling container. `new NativeWindow(items.length)` is
-allocation-free with respect to the item count while rows match the initial
-estimate. Apply measured positive pitches with `.set(i, height)`, ask
-`.range(relativeScrollY, viewportHeight, budget)` for a half-open range, and
-render that range with Solid's `<For>`. This low-level stage intentionally
-performs no DOM access, observation, anchoring, or key reconciliation itself.
-
-Detailed CPU stages, browser measurements and reproduction commands: [stage benchmark](bench/STAGE-RESULTS.md).
-
-### Already-uniform external lists
-
-For an existing document scroller whose CSS guarantees one row pitch, `createFixedPitchRange(threshold, overscan)` from `solid-variable-scroll-lab/fixed-pitch-range` creates a pure pixel-to-index lookup. For example, Trading Lab's existing policy uses `createFixedPitchRange(64, 7)`; calling the result with `(count, offset, viewport, pitch)` returns `{start, end}` with an exclusive end. The threshold preserves normal DOM for small lists; overscan is a number of rows on each side. The caller retains its own DOM and focus handling. This is not a second renderer or an estimator: mixed/unknown row heights belong to the default `<VirtualScroll>` component, which still uses its single normal-flow spacer renderer.
-
-For the existing 64/7 policy specifically, the optional `solid-variable-scroll-lab/fixed-pitch-range/default` ESM exports `rowWindow(count, offset, viewport, pitch)` and `windowThreshold`. It is generated from the exact same factory function, not another algorithm or layout strategy. In legacy hosts this allows retaining the original minified hot path, without even a factory invocation at start. The synchronization test fails if the generated body drifts. Use the other entry point for custom thresholds or overscan.

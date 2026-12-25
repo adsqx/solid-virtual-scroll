@@ -1,0 +1,119 @@
+[
+ {
+  "framework": "solid",
+  "library": "this library",
+  "note": "",
+  "min": 14144,
+  "gzip": 6225,
+  "brotli": 5641,
+  "onDemandGzip": 89479
+ },
+ {
+  "framework": "solid",
+  "library": "@tanstack/solid-virtual",
+  "note": "",
+  "min": 45511,
+  "gzip": 12964,
+  "brotli": 11776,
+  "onDemandGzip": 0
+ },
+ {
+  "framework": "solid",
+  "library": "virtua",
+  "note": "",
+  "min": 10164,
+  "gzip": 4703,
+  "brotli": 4240,
+  "onDemandGzip": 0
+ },
+ {
+  "framework": "solid",
+  "library": "@solid-primitives/virtual",
+  "note": "fixed heights only",
+  "min": 1296,
+  "gzip": 689,
+  "brotli": 570,
+  "onDemandGzip": 0
+ },
+ {
+  "framework": "react",
+  "library": "this library",
+  "note": "",
+  "min": 11841,
+  "gzip": 5290,
+  "brotli": 4793,
+  "onDemandGzip": 2545
+ },
+ {
+  "framework": "react",
+  "library": "@tanstack/react-virtual",
+  "note": "",
+  "min": 46674,
+  "gzip": 13427,
+  "brotli": 12246,
+  "onDemandGzip": 0
+ },
+ {
+  "framework": "react",
+  "library": "virtua",
+  "note": "",
+  "min": 8273,
+  "gzip": 4245,
+  "brotli": 3844,
+  "onDemandGzip": 0
+ },
+ {
+  "framework": "react",
+  "library": "react-window",
+  "note": "",
+  "min": 18024,
+  "gzip": 6619,
+  "brotli": 6015,
+  "onDemandGzip": 0
+ },
+ {
+  "framework": "react",
+  "library": "react-virtuoso",
+  "note": "",
+  "min": 59724,
+  "gzip": 20836,
+  "brotli": 18571,
+  "onDemandGzip": 0
+ },
+ {
+  "framework": "angular",
+  "library": "this library",
+  "note": "",
+  "min": 15045,
+  "gzip": 6308,
+  "brotli": 5711,
+  "onDemandGzip": 2558
+ },
+ {
+  "framework": "angular",
+  "library": "@tanstack/angular-virtual",
+  "note": "",
+  "min": 46575,
+  "gzip": 13386,
+  "brotli": 12163,
+  "onDemandGzip": 0
+ },
+ {
+  "framework": "angular",
+  "library": "virtua",
+  "note": "",
+  "min": 14345,
+  "gzip": 5770,
+  "brotli": 5188,
+  "onDemandGzip": 0
+ },
+ {
+  "framework": "angular",
+  "library": "@angular/cdk",
+  "note": "fixed heights only",
+  "min": 27755,
+  "gzip": 7989,
+  "brotli": 7159,
+  "onDemandGzip": 0
+ }
+]
