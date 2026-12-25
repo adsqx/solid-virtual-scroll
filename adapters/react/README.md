@@ -48,8 +48,10 @@ precedence over `buffered`.
 
 The adapter needs only the React peer.
 It renders an empty viewport during SSR and measures after hydration.
-`estimate` is an initial height hint in pixels. A jump to an unmeasured row
-uses that estimate. Native scrolling and keyboard focus stay on the page.
+`estimate` is an initial height hint in pixels. Without it, unmeasured rows
+take the median height of the first measured ones. A jump keeps its target row
+in place while the rows around it are measured, until the user scrolls.
+Native scrolling and keyboard focus stay on the page.
 The viewport carries `role="list"`, and each mounted item exposes its position
 and the full list size.
 
