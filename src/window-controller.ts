@@ -241,7 +241,8 @@ export function createWindowController<T>(
     if (learn) learned = median(sizes);
     if (learn || changes.length) anchored(() => {
       if (learn) {
-        tree = new HeightIndex(keys.map(key => measured.get(key) ?? learned!));
+        tree = new HeightIndex(new Array<number>(keys.length).fill(learned!));
+        for (const [key, size] of measured) tree.set(lookup.get(key)!, size);
         planner?.reset(keys.map((_, i) => tree.height(i)));
       } else {
         for (const [i, size] of changes) tree.set(i, size);

@@ -406,7 +406,8 @@ export function VirtualList<T>(props: VirtualListProps<T> | (
     if (learn || changes.length)
       mutate(() => {
         if (learn) {
-          tree = new HeightIndex(keys.map((k) => measured.get(k) ?? learned!));
+          tree = new HeightIndex(new Array<number>(keys.length).fill(learned!));
+          for (const [k, h] of measured) tree.set(lookup.get(k)!, h);
           resetGeometry();
           return;
         }
