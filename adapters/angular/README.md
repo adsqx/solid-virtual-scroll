@@ -4,6 +4,11 @@ Import the standalone component from the built Angular entry. Give the
 `virtual-list` host a finite height and supply a stable, unique string or
 number key for every item. The host is the native scroll viewport.
 
+The peer range for `@angular/core` and `@angular/common` is `>=20.3.0 <23`.
+The package is compiled with Angular 20.3 in partial mode. It is tested on
+20.3.26, and was checked on 22.3.4 with TypeScript 6.0.3: the adapter tests
+and the browser behaviour checks pass. Angular 21 has not been run.
+
 ```ts
 import { Component, input } from '@angular/core';
 import { VirtualList, VirtualItemDirective } from 'solid-variable-scroll-lab/angular';
@@ -48,7 +53,8 @@ outside the row as an offscreen row can unmount. The host exposes
   Memory grows as more rows are visited.
 
 The shared controller observes row and viewport sizes. `estimate` is a
-height hint in pixels for unseen rows. `[geometryWorker]="true"` opts into
+height hint in pixels for unseen rows; without it they take the median height
+of the first measured ones. `[geometryWorker]="true"` opts into
 the shared geometry Worker. Angular owns the DOM in both modes. During
 server rendering the viewport is empty until a browser can measure it.
 Browser search and printing only see mounted items.
