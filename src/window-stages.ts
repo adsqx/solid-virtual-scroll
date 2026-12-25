@@ -13,6 +13,9 @@ export function buildKeyIndex<T>(items: readonly T[], key: (item: T) => RowKey) 
   return {keys, lookup};
 }
 
+/** Typical height of freshly measured rows. A median ignores the odd very tall record. */
+export const median = (sizes: number[]) => sizes.sort((a, b) => a - b)[sizes.length >> 1];
+
 /** Only sparse mounted ranges (pinned focus, append-only jumps) need synthetic gaps. */
 export function sparseGaps(keys: readonly RowKey[], lookup: ReadonlyMap<RowKey, number>) {
   let prev = -1;

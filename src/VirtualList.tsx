@@ -16,7 +16,7 @@ import type { EstimateKind } from "./estimate.js";
 
 import { createCoarseEstimator } from "./coarse.js";
 
-import {buildKeyIndex, sparseGaps, windowBudget, windowKeys, type RowKey as Key} from "./window-stages.js";
+import {buildKeyIndex, median, sparseGaps, windowBudget, windowKeys, type RowKey as Key} from "./window-stages.js";
 export interface ListStats {
   measureMs: number;
   measureCount: number;
@@ -95,6 +95,12 @@ export function VirtualList<T>(props: VirtualListProps<T> | (
   let width = 0,
     height = 0,
     lastMode = props.mode;
+  // Without a hint or a text estimate, unmeasured rows take the height of the first rows measured.
+  let learned: number | undefined;
+  // The record scrollToIndex aimed at, held until the user scrolls or the records
+  // change. Rows measured on arrival can otherwise leave it short, mostly at the end.
+  let goal: Key | undefined, goalTop = 0;
+  const unmeasured = () => finite(props.estimate, learned ?? 48);
   const [geo, bumpGeo] = createSignal(0),
     [data, bumpData] = createSignal(0),
     [scroll, setScroll] = createSignal(0),
@@ -234,13 +240,19 @@ export function VirtualList<T>(props: VirtualListProps<T> | (
     }
     return tree.offset(i);
   }
-  function mutate(fn: () => void) {
+  /** Keeps the first visible key in place. A pending scrollToIndex, or an end
+   * reached before its rows were measured, wins. */
+  function mutate(fn: () => void, firstSizes = false) {
     const y=viewport?.scrollTop??0, i=tree.at(y), key=keys[i], inside=y-tree.offset(i);
+    if(goal!==undefined&&Math.abs(y-goalTop)>1)goal=undefined;
+    const ending=firstSizes&&y>0&&y>=tree.total-height-1&&!fullDOM();
     let nextY=y;
     batch(()=>{
       fn();pulse();
-      const next=lookup.get(key);
-      if(active&&next!==undefined&&y>0){
+      const next=lookup.get(key), sought=goal===undefined?undefined:lookup.get(goal);
+      if(sought!==undefined) nextY=goalTop=Math.max(0,Math.min(tree.offset(sought),tree.total-height));
+      else if(ending) nextY=Math.max(0,tree.total-height);
+      else if(active&&next!==undefined&&y>0){
         const target=tree.offset(next)+Math.min(Math.max(0,inside),Math.max(0,tree.height(next)-1));
         nextY=Math.max(0,Math.min(target,tree.total-height));
       }
@@ -264,9 +276,10 @@ export function VirtualList<T>(props: VirtualListProps<T> | (
       viewport.focus({ preventScroll: true });
       setFocus(undefined);
     }
+    goal = undefined;
     mutate(() => {
       measured = new Map();
-      const hint = finite(props.estimate, 48);
+      const hint = unmeasured();
       tree = new HeightIndex(
         ks.map((k, i) => {
           const p = previousLookup.get(k),
@@ -371,7 +384,8 @@ export function VirtualList<T>(props: VirtualListProps<T> | (
   }
   function measure(batch: [Key, number][]) {
     const t = performance.now();
-    const changes: [Key, number][] = [];
+    const changes: [Key, number][] = [], sizes: number[] = [];
+    let resized = false;
     for (const [k, h] of batch) {
       const i = lookup.get(k);
       if (i === undefined || h <= 0) continue;
@@ -380,15 +394,26 @@ export function VirtualList<T>(props: VirtualListProps<T> | (
         metrics.estimatedErrorCount++;
         metrics.estimatedErrorAbsSum += Math.abs(tree.height(i) - h);
       }
+      sizes.push(h);
+      if (Math.abs(tree.height(i) - h) > 0.01) {
+        changes.push([k, h]);
+        if (measured.has(k)) resized = true;
+      }
       measured.set(k, h);
-      if (Math.abs(tree.height(i) - h) > 0.01) changes.push([k, h]);
     }
-    if (changes.length)
+    const learn = learned === undefined && sizes.length > 0 && !props.text && !finite(props.estimate, 0);
+    if (learn) learned = median(sizes);
+    if (learn || changes.length)
       mutate(() => {
+        if (learn) {
+          tree = new HeightIndex(keys.map((k) => measured.get(k) ?? learned!));
+          resetGeometry();
+          return;
+        }
         for (const [k, h] of changes) tree.set(lookup.get(k)!, h);
         if (planner)
           patchGeometry(changes.map(([k, h]) => [lookup.get(k)!, h]));
-      });
+      }, !resized);
     metrics.measureMs += performance.now() - t;
   }
   function sampleMounted() {
@@ -406,8 +431,10 @@ export function VirtualList<T>(props: VirtualListProps<T> | (
     height = viewport.clientHeight;
     mutate(() => {
       measured.clear();
-      tree = new HeightIndex(keys.map(() => finite(props.estimate, 48)));
+      tree = new HeightIndex(keys.map(unmeasured));
       resetGeometry();
+      // Heights depend on the width and fonts: learn again from the mounted rows.
+      learned = undefined;
     });
     sampleMounted();
     startEstimates();
@@ -465,9 +492,10 @@ export function VirtualList<T>(props: VirtualListProps<T> | (
       if(el)viewport.scrollTop+=el.getBoundingClientRect().top-viewport.getBoundingClientRect().top-viewport.clientTop;
       setScroll(viewport.scrollTop);return;
     }
-    viewport.scrollTop = tree.offset(
-      Math.max(0, Math.min(tree.length - 1, Math.trunc(n) || 0)),
-    );
+    const i = Math.max(0, Math.min(tree.length - 1, Math.trunc(n) || 0));
+    goal = keys[i];
+    goalTop = Math.max(0, Math.min(tree.offset(i), tree.total - height));
+    viewport.scrollTop = goalTop;
     setScroll(viewport.scrollTop);
   }
   const handle = { scrollToIndex, invalidate, stats: () => ({ ...metrics }) };
@@ -557,7 +585,11 @@ export function VirtualList<T>(props: VirtualListProps<T> | (
         "overflow-anchor": "none",
         "scrollbar-gutter": "stable",
       }}
-      onScroll={() => setScroll(viewport.scrollTop)}
+      onScroll={() => {
+        const top = viewport.scrollTop;
+        if (goal !== undefined && Math.abs(top - goalTop) > 1) goal = undefined;
+        setScroll(top);
+      }}
       onFocusOut={(e) => {
         const target = e.relatedTarget;
         if (

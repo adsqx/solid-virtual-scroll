@@ -1,5 +1,5 @@
 import { HeightIndex } from './engine.js';
-import { buildKeyIndex, sparseGaps, windowBudget, windowKeys } from './window-stages.js';
+import { buildKeyIndex, median, sparseGaps, windowBudget, windowKeys } from './window-stages.js';
 import type { GeometryPlanner, GeometryResult } from './geometry.js';
 import type { RowKey, WindowController, WindowFrame, WindowOptions, WindowRow } from './window-types.js';
 
@@ -33,6 +33,12 @@ export function createWindowController<T>(
   let buffered = false, jumpedAway = false;
   let destroyed = false, native = false, sampling = false;
   let planner: GeometryPlanner | undefined, planning = false, generation = 0;
+  // Without a hint, unmeasured rows take the height of the first rows measured.
+  let learned: number | undefined;
+  // The record scrollToIndex aimed at, held until the user scrolls or the records
+  // change. Rows measured on arrival can otherwise leave it short, mostly at the end.
+  let goal: RowKey | undefined, goalTop = 0;
+  const unmeasured = (hint: number | undefined) => positive(hint, learned ?? 48);
 
   const budgetAt = (top: number) => windowBudget(tree, top, height, active!.budget, active!.overscan);
 
@@ -150,17 +156,24 @@ export function createWindowController<T>(
     else queueMicrotask(retry);
   }
 
-  /** Preserve the first visible key and position within it across data and height changes. */
-  function anchored(change: () => void, measuredInside = false) {
+  /** Preserve the first visible key and position within it across data and height changes.
+   * A pending scrollToIndex, or an end reached before its rows were measured, wins. */
+  function anchored(change: () => void, measuredInside = false, firstSizes = false) {
     const actual = viewport.scrollTop;
     const top = pending?.clipped === actual ? pending.target : actual;
+    if (goal !== undefined && Math.abs(top - goalTop) > 1) goal = undefined;
+    const ending = firstSizes && !native && top > 0 && top >= tree.total - height - 1;
     const i = tree.at(top), key = keys[i], inside = top - tree.offset(i);
     change();
+    const sought = goal === undefined ? undefined : lookup.get(goal);
     const index = lookup.get(key);
-    const target = top > 0 && index !== undefined
-      ? tree.offset(index) + Math.max(0, Math.min(inside, tree.height(index) - 1))
-      : top;
+    const target = sought !== undefined ? tree.offset(sought)
+      : ending ? tree.total
+      : top > 0 && index !== undefined
+        ? tree.offset(index) + Math.max(0, Math.min(inside, tree.height(index) - 1))
+        : top;
     const next = Math.max(0, Math.min(target, tree.total - height));
+    if (sought !== undefined) goalTop = next;
     render(next, measuredInside ? 'measurement' : 'refresh');
     if (Math.abs(next - actual) > 0.5) seek(next);
     else cancelSeek();
@@ -179,6 +192,7 @@ export function createWindowController<T>(
       pinned = undefined;
       if (node?.contains(doc.activeElement)) viewport.focus({ preventScroll: true });
     }
+    if (next.items !== active?.items) goal = undefined;
     anchored(() => {
       if (next.mode !== active?.mode) visited.clear();
       if (index) {
@@ -190,7 +204,7 @@ export function createWindowController<T>(
         }
         keys = index.keys;
         lookup = index.lookup;
-        const estimate = positive(next.estimate, 48);
+        const estimate = unmeasured(next.estimate);
         tree = new HeightIndex(keys.map(key => measured.get(key) ?? estimate));
       }
       active = { ...next };
@@ -204,12 +218,17 @@ export function createWindowController<T>(
 
   function measure(entries: readonly ResizeObserverEntry[]) {
     if (destroyed) return;
-    const changes: [number, number][] = [];
+    const changes: [number, number][] = [], sizes: number[] = [];
+    let resized = false;
     function record(key: RowKey, size: number) {
       const i = lookup.get(key);
       if (i === undefined || !Number.isFinite(size) || size <= 0) return;
+      sizes.push(size);
+      if (Math.abs(tree.height(i) - size) > 0.01) {
+        changes.push([i, size]);
+        if (measured.has(key)) resized = true;
+      }
       measured.set(key, size);
-      if (Math.abs(tree.height(i) - size) > 0.01) changes.push([i, size]);
     }
     if (!observer) {
       for (const [key, element] of nodes) record(key, element.getBoundingClientRect().height);
@@ -218,10 +237,17 @@ export function createWindowController<T>(
       if (key !== undefined && nodes.get(key) === entry.target)
         record(key, entry.borderBoxSize?.[0]?.blockSize ?? entry.target.getBoundingClientRect().height);
     }
-    if (changes.length) anchored(() => {
-      for (const [i, size] of changes) tree.set(i, size);
-      planner?.patch(changes);
-    }, buffered && !jumpedAway && changes.every(([i]) => i >= first && i < end));
+    const learn = learned === undefined && sizes.length > 0 && !positive(active!.estimate, 0);
+    if (learn) learned = median(sizes);
+    if (learn || changes.length) anchored(() => {
+      if (learn) {
+        tree = new HeightIndex(keys.map(key => measured.get(key) ?? learned!));
+        planner?.reset(keys.map((_, i) => tree.height(i)));
+      } else {
+        for (const [i, size] of changes) tree.set(i, size);
+        planner?.patch(changes);
+      }
+    }, !learn && buffered && !jumpedAway && changes.every(([i]) => i >= first && i < end), !resized);
   }
 
   // Without ResizeObserver sample on mount, explicit updates and resize, never on a timer.
@@ -239,7 +265,9 @@ export function createWindowController<T>(
       height = h;
       anchored(() => {
         for (const key of measured.keys()) if (!nodes.has(key)) measured.delete(key);
-        tree = new HeightIndex(keys.map(key => measured.get(key) ?? positive(active!.estimate, 48)));
+        // Heights depend on the width; what is mounted has been laid out again.
+        if (measured.size) learned = median([...measured.values()]);
+        tree = new HeightIndex(keys.map(key => measured.get(key) ?? unmeasured(active!.estimate)));
         configurePlanner(true);
       });
     } else if (h !== height) {
@@ -286,6 +314,7 @@ export function createWindowController<T>(
       if (pending.clipped === top) return;
       cancelSeek();
     }
+    if (goal !== undefined && Math.abs(top - goalTop) > 1) goal = undefined;
     render(top);
   }
 
@@ -302,6 +331,8 @@ export function createWindowController<T>(
       if (destroyed || !tree.length) return;
       const i = Math.max(0, Math.min(tree.length - 1, Math.trunc(index) || 0));
       const target = Math.max(0, Math.min(tree.offset(i), tree.total - height));
+      goal = keys[i];
+      goalTop = target;
       render(target);
       seek(target);
     },

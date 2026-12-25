@@ -338,3 +338,50 @@ for (const buffered of [false, true]) test(`fractional changes preserve coverage
     check();
   }
 });
+
+// One ResizeObserver delivery for freshly connected or resized rows.
+function deliver({ observe, targets }, sizes) {
+  const entries = sizes.map(([key, size]) => {
+    const target = observe(key, size);
+    return { target, borderBoxSize: [{ blockSize: size }] };
+  });
+  targets.get(entries[0].target).callback(entries);
+  return entries;
+}
+
+test('scrollToIndex holds its record while rows on arrival are taller than estimated', t => {
+  const list = mount(t);
+  const { controller, viewport, scroll, frame, targets } = list;
+  controller.scrollToIndex(99);
+  assert.equal(viewport.scrollTop, 1900);
+  deliver(list, [[99, 40]]);
+  assert.equal(viewport.scrollTop, 1920, 'the last record ends at the bottom edge');
+  deliver(list, [[97, 40], [98, 40]]);
+  assert.equal(viewport.scrollTop, 1960);
+  assert.equal(frame().rows.at(-1).key, 99);
+  scroll(300);
+  const [{ target }] = deliver(list, [[15, 60]]);
+  assert.ok(viewport.scrollTop < 400, 'a later measurement never pulls a user back to the old target');
+  targets.get(target).callback([{ target, borderBoxSize: [{ blockSize: 61 }] }]);
+  assert.ok(viewport.scrollTop < 400);
+});
+
+test('a native jump to the end stays there while the last rows are first measured', t => {
+  const list = mount(t);
+  const { viewport, scroll, targets } = list;
+  scroll(1900);
+  const [{ target }] = deliver(list, [[97, 40], [98, 40]]);
+  assert.equal(viewport.scrollTop, 1940);
+  // Expanding a row which already had a height keeps the reading position instead.
+  targets.get(target).callback([{ target, borderBoxSize: [{ blockSize: 90 }] }]);
+  assert.ok(viewport.scrollTop < 1990);
+});
+
+test('without a hint, unmeasured rows take the median of the first measured ones', t => {
+  const list = mount(t, { items, itemKey });
+  const { frame, viewport } = list;
+  const height = () => frame().rows.reduce((sum, row) => sum + row.gapBefore, 0);
+  deliver(list, [[0, 100], [1, 100], [2, 130]]);
+  assert.equal(viewport.scrollTop, 0);
+  assert.equal(frame().after + height() + frame().rows.reduce((sum, row) => sum + (row.index === 2 ? 130 : 100), 0), 10030);
+});
