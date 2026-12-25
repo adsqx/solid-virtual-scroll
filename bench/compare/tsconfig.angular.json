@@ -1,0 +1,21 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["DOM", "ES2022"],
+    "strict": false,
+    "allowJs": true,
+    "skipLibCheck": true,
+    "experimentalDecorators": true,
+    "rootDir": "apps",
+    "outDir": "out/ngc",
+    "baseUrl": ".",
+    "paths": {
+      "@angular/*": ["node_modules/@angular/*"],
+      "solid-variable-scroll-lab/angular": ["../../dist/adapters/angular/index"]
+    }
+  },
+  "angularCompilerOptions": { "compilationMode": "full" },
+  "include": ["apps/angular/*.ts"]
+}

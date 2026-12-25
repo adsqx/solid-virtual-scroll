@@ -1,0 +1,34 @@
+{
+  "name": "virtual-scroll-compare",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "sizes": "node sizes.mjs",
+    "perf": "node perf.mjs"
+  },
+  "dependencies": {
+    "@angular/cdk": "20.2.14",
+    "@angular/common": "20.3.26",
+    "@angular/compiler": "20.3.26",
+    "@angular/compiler-cli": "20.3.26",
+    "@angular/core": "20.3.26",
+    "@angular/platform-browser": "20.3.26",
+    "@babel/core": "7.29.21",
+    "@solid-primitives/virtual": "0.2.7",
+    "@tanstack/angular-virtual": "6.2.4",
+    "@tanstack/react-virtual": "3.15.4",
+    "@tanstack/solid-virtual": "3.14.4",
+    "playwright-core": "1.58.2",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-virtuoso": "4.18.27",
+    "react-window": "2.5.7",
+    "rxjs": "7.8.2",
+    "solid-js": "1.9.21",
+    "virtua": "0.55.0",
+    "virtua-latest": "npm:virtua@0.56.1",
+    "vite": "7.3.8",
+    "vite-plugin-solid": "2.11.17"
+  }
+}
