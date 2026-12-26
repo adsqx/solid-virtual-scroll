@@ -1,4 +1,4 @@
-import type {JSX} from 'solid-js';
+import type {JSX} from '#solid';
 /** Public runtime has exactly one row placement: normal flow with missing-space spacers. */
 export const placementPolicy = {
   flow: true,

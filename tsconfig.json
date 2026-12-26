@@ -10,5 +10,6 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src", "demo"]
+  "include": ["src", "demo"],
+  "exclude": ["src/solid-2.ts"]
 }

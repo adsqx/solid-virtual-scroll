@@ -17,7 +17,9 @@ const peers = {
   solid: ['solid-js']
 };
 try {
-  const [tar] = JSON.parse(execFileSync(npm, ['pack', '--json', '--ignore-scripts', '--pack-destination', temp], { encoding:'utf8' }));
+  const packed = execFileSync(npm, ['pack', '--json', '--ignore-scripts', '--pack-destination', temp], { encoding:'utf8' });
+  // npm prints the output of `prepare` above its own.
+  const [tar] = JSON.parse(packed.slice(packed.search(/^\[$/m)));
   for (const [platform, names] of Object.entries(peers)) {
     const dir = join(temp, platform);
     await mkdir(dir);

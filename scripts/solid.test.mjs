@@ -3,11 +3,14 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { JSDOM } from 'jsdom';
 
+// `node --conditions=solid-2` runs the same tests on Solid 2 and on the build for it.
+const two = import.meta.resolve('solid-variable-scroll-lab').includes('/solid-2/');
+const web = two ? '@solidjs/web' : 'solid-js/web';
 // Node would pick Solid's server build. The component is a client build.
-const browserBuild = {
-  'solid-js': new URL('../node_modules/solid-js/dist/solid.js', import.meta.url).href,
-  'solid-js/web': new URL('../node_modules/solid-js/web/dist/web.js', import.meta.url).href,
-};
+const browserBuild = Object.fromEntries(Object.entries(two
+  ? { 'solid-js': 'solid2/node_modules/solid-js/dist/solid.js', '@solidjs/web': 'solid2/node_modules/@solidjs/web/dist/web.js' }
+  : { 'solid-js': 'node_modules/solid-js/dist/solid.js', 'solid-js/web': 'node_modules/solid-js/web/dist/web.js' },
+).map(([name, file]) => [name, new URL('../' + file, import.meta.url).href]));
 registerHooks({
   resolve: (specifier, context, next) => browserBuild[specifier]
     ? { url: browserBuild[specifier], shortCircuit: true } : next(specifier, context),
@@ -30,7 +33,9 @@ window.HTMLElement.prototype.getBoundingClientRect = () => ({ top: 0, height: 0 
 for (const name of ['window', 'document', 'Node', 'Element', 'ResizeObserver'])
   globalThis[name] = name === 'window' ? window : window[name];
 
-const { createComponent, render } = await import('solid-js/web');
+const { createComponent, render } = await import(web);
+// Solid 2 brings an event's writes to the DOM in a microtask, 1.9 at once.
+const { flush: settle = () => {} } = await import('solid-js');
 const { VirtualList } = await import('solid-variable-scroll-lab');
 const items = Array.from({ length: 100 }, (_, id) => ({ id }));
 
@@ -41,6 +46,7 @@ function mount(t, props) {
     items, key: item => item.id, children: item => item().id, onReady: value => { handle = value; }, ...props,
   }), root);
   t.after(dispose);
+  settle();
   const viewport = root.firstElementChild;
   const row = id => viewport.querySelector('[data-index="' + id + '"]');
   return {
@@ -50,6 +56,7 @@ function mount(t, props) {
     scroll(top) {
       viewport.scrollTop = top;
       viewport.dispatchEvent(new window.Event('scroll'));
+      settle();
     },
     // One ResizeObserver delivery for the given mounted rows.
     deliver(sizes) {

@@ -9,8 +9,18 @@
     "src",
     "THIRD-PARTY-NOTICES.txt"
   ],
+  "imports": {
+    "#solid": {
+      "solid-2": "./src/solid-2.ts",
+      "default": "./src/solid-1.ts"
+    }
+  },
   "exports": {
     ".": {
+      "solid-2": {
+        "types": "./dist/solid-2/types/index.d.ts",
+        "import": "./dist/solid-2/index.js"
+      },
       "types": "./dist/types/index.d.ts",
       "import": "./dist/index.js"
     },
@@ -45,7 +55,9 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "build": "vite build --config vite.lib.ts && tsc -p tsconfig.types.json && ngc -p tsconfig.adapters.json && node scripts/compile-adapters.mjs",
+    "build": "vite build --config vite.lib.ts && tsc -p tsconfig.types.json && node scripts/solid-types.mjs dist/types solid-1 && ngc -p tsconfig.adapters.json && node scripts/compile-adapters.mjs",
+    "build:solid2": "npm --prefix solid2 ci --ignore-scripts && node solid2/node_modules/vite/bin/vite.js build --config solid2/vite.config.mjs && tsc -p solid2 && node scripts/solid-types.mjs dist/solid-2/types solid-2",
+    "test:solid2": "npm run build:solid2 && node --conditions=solid-2 --test scripts/solid.test.mjs",
     "demo": "vite --host 127.0.0.1",
     "build:demo": "vite build",
     "preview": "vite preview --host 127.0.0.1 --port 4189 --strictPort",
@@ -53,7 +65,7 @@
     "test:adapters": "npm run build && node --test scripts/*.test.mjs",
     "test:packed": "npm run build && node scripts/packed-adapters.mjs",
     "bench:chat": "node bench/chat.mjs",
-    "prepare": "npm run build",
+    "prepare": "npm run build && npm run build:solid2",
     "build:hosts": "npm run build && ngc -p bench/hosts/tsconfig.json",
     "bench:hosts": "npm run build:hosts && node bench/hosts/run.mjs",
     "bench:hosts:browser": "npm run build:hosts && node bench/hosts/serve.mjs",
@@ -63,7 +75,8 @@
     "@angular/common": ">=20.3.0 <23",
     "@angular/core": ">=20.3.0 <23",
     "react": "^19.0.0",
-    "solid-js": "^1.9.0"
+    "@solidjs/web": "^2.0.0",
+    "solid-js": "^1.9.0 || ^2.0.0"
   },
   "devDependencies": {
     "@angular/common": "20.3.26",
@@ -90,6 +103,9 @@
     "vite-plugin-solid": "2.11.17"
   },
   "peerDependenciesMeta": {
+    "@solidjs/web": {
+      "optional": true
+    },
     "solid-js": {
       "optional": true
     },

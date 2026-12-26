@@ -7,7 +7,7 @@ Scrolling is the browser's own.
 
 | Framework | Import | Key | Row |
 | --- | --- | --- | --- |
-| Solid 1.9 | `solid-variable-scroll-lab` | `key` or `itemKey` | accessor callback |
+| Solid 1.9, 2 | `solid-variable-scroll-lab` | `key` or `itemKey` | accessor callback |
 | [React 19](adapters/react/README.md) | `solid-variable-scroll-lab/react` | `itemKey` | child callback |
 | [Angular 20.3 to 22](adapters/angular/README.md) | `solid-variable-scroll-lab/angular` | `[itemKey]` | typed template |
 
@@ -54,6 +54,9 @@ The handle has `scrollToIndex(index)`. In Solid it also has `invalidate()`
 (external CSS changed the fonts) and `stats()`.
 
 ### Solid only
+
+On Solid 2 add the export condition `solid-2`: `resolve.conditions: ['solid-2', ...defaultClientConditions]` in Vite,
+`customConditions: ['solid-2']` in `tsconfig.json`. Without it the build stops at an import Solid 2 no longer has.
 
 | Option | Meaning |
 | --- | --- |

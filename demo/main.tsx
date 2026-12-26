@@ -1,4 +1,4 @@
-import { For, onMount } from "solid-js";
+import { For, onMount } from "#solid";
 import { render } from "solid-js/web";
 import { VirtualScroll, type ListHandle } from "../src";
 import "./style.css";

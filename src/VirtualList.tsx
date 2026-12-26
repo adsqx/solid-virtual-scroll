@@ -1,15 +1,16 @@
 import {
   For,
-  batch,
-  createEffect,
+  commit,
   createMemo,
   createSignal,
-  on,
+  memoWith,
   onCleanup,
   onMount,
+  untrack,
+  watch,
   type JSX,
   type Accessor,
-} from "solid-js";
+} from "#solid";
 import { HeightIndex } from "./engine.js";
 import {placementPolicy} from "./placement-policy.js";
 import type { EstimateKind } from "./estimate.js";
@@ -94,7 +95,7 @@ export function VirtualList<T>(props: VirtualListProps<T> | (
     job: AbortController | undefined;
   let width = 0,
     height = 0,
-    lastMode = props.mode;
+    lastMode = untrack(() => props.mode);
   // Without a hint or a text estimate, unmeasured rows take the height of the first rows measured.
   let learned: number | undefined;
   // The record scrollToIndex aimed at, held until the user scrolls or the records
@@ -247,7 +248,7 @@ export function VirtualList<T>(props: VirtualListProps<T> | (
     if(goal!==undefined&&Math.abs(y-goalTop)>1)goal=undefined;
     const ending=firstSizes&&y>0&&y>=tree.total-height-1&&!fullDOM();
     let nextY=y;
-    batch(()=>{
+    commit(()=>{
       fn();pulse();
       const next=lookup.get(key), sought=goal===undefined?undefined:lookup.get(goal);
       if(sought!==undefined) nextY=goalTop=Math.max(0,Math.min(tree.offset(sought),tree.total-height));
@@ -303,14 +304,12 @@ export function VirtualList<T>(props: VirtualListProps<T> | (
     });
   }
   // Prop-driven changes invalidate an in-flight batch even if keys remain the same.
-  createEffect(
-    on(
-      () => Array.from(props.items),
-      (rows) => {
-        reconcile(rows);
-        if (active) startEstimates();
-      },
-    ),
+  watch(
+    () => Array.from(props.items),
+    (rows) => {
+      reconcile(rows);
+      if (active) startEstimates();
+    },
   );
   function startEstimates() {
     job?.abort();
@@ -453,7 +452,7 @@ export function VirtualList<T>(props: VirtualListProps<T> | (
   }
   let localRange:[number,number]=[0,0],localEpoch=-1,lastNative=false;
   let previousKeys:Key[]=[],lastPinned:Key|undefined, lastRequestedBudget:number|undefined,lastOverscan:number|undefined;
-  const renderKeys=createMemo<Key[]>(()=>{
+  const renderKeys=memoWith<Key[]>(()=>{
     const epoch=geo(), pinned=focus(), mode=props.mode??"window",native=fullDOM();
     const requested=props.budget, overscan=props.overscan;
     const policyChanged=lastMode!==mode||lastNative!==native||requested!==lastRequestedBudget||overscan!==lastOverscan;
@@ -476,7 +475,7 @@ export function VirtualList<T>(props: VirtualListProps<T> | (
     const selected = windowKeys(keys, lookup, first, end, pinned, mode === "append" ? visited : undefined)!;
     metrics.peakMounted=Math.max(metrics.peakMounted,selected.length);
     return previousKeys=selected;
-  },[],{equals:equalKeys});
+  },[],equalKeys);
   const firstOffset=()=>{geo();const key=renderKeys()[0];return key===undefined?0:rowOffset(lookup.get(key)!);};
   const gaps=createMemo(()=>{
     data();const all=renderKeys();
@@ -491,13 +490,13 @@ export function VirtualList<T>(props: VirtualListProps<T> | (
     if (!active || !tree.length) return;
     if(fullDOM()){const key=keys[Math.max(0,Math.min(keys.length-1,Math.trunc(n)||0))],el=nodes.get(key);
       if(el)viewport.scrollTop+=el.getBoundingClientRect().top-viewport.getBoundingClientRect().top-viewport.clientTop;
-      setScroll(viewport.scrollTop);return;
+      commit(() => setScroll(viewport.scrollTop));return;
     }
     const i = Math.max(0, Math.min(tree.length - 1, Math.trunc(n) || 0));
     goal = keys[i];
     goalTop = Math.max(0, Math.min(tree.offset(i), tree.total - height));
     viewport.scrollTop = goalTop;
-    setScroll(viewport.scrollTop);
+    commit(() => setScroll(viewport.scrollTop));
   }
   const handle = { scrollToIndex, invalidate, stats: () => ({ ...metrics }) };
   onMount(() => {
@@ -525,35 +524,31 @@ export function VirtualList<T>(props: VirtualListProps<T> | (
     document.fonts?.addEventListener("loadingerror", invalidate);
     props.onReady?.(handle);
   });
-  createEffect(
-    on(
-      wantsGeometry,
-      () => {
-        if (active) startPlanner();
-      },
-      { defer: true },
-    ),
+  watch(
+    wantsGeometry,
+    () => {
+      if (active) startPlanner();
+    },
+    true,
   );
   // Functions/configs may change independently from the item array.
-  createEffect(
-    on(
-      () => [
-        nativeMode(),
-        props.text,
-        props.estimator,
-        props.worker,
-        props.execution,
-        props.font,
-        props.lineHeight,
-        props.paddingX,
-        props.paddingY,
-        props.estimate,
-      ],
-      () => {
-        if (active) invalidate();
-      },
-      { defer: true },
-    ),
+  watch(
+    () => [
+      nativeMode(),
+      props.text,
+      props.estimator,
+      props.worker,
+      props.execution,
+      props.font,
+      props.lineHeight,
+      props.paddingX,
+      props.paddingY,
+      props.estimate,
+    ],
+    () => {
+      if (active) invalidate();
+    },
+    true,
   );
   onCleanup(() => {
     active = false;

@@ -13,14 +13,19 @@ await mkdir(parent, { recursive: true });
 const dir = await mkdtemp(join(parent, 'smoke-'));
 const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
 const options = { cwd: dir, encoding: 'utf8' };
-const [packed] = JSON.parse(execFileSync(npm, ['pack', root, '--ignore-scripts', '--json'], options));
+// `node scripts/consumer.mjs 2` packs the same package into a page on Solid 2.
+const two = process.argv[2] === '2';
+const packedText = execFileSync(npm, ['pack', root, '--ignore-scripts', '--json'], options);
+const [packed] = JSON.parse(packedText.slice(packedText.search(/^\[$/m)));
 const library = packed.name;
 const manifest = {
   name: 'clean-scroll-consumer', version: '0.0.0', private: true, type: 'module',
-  dependencies: { [library]: 'file:./' + packed.filename, 'solid-js': '1.9.21' },
-  devDependencies: { 'vite': '7.3.8', 'vite-plugin-solid': '2.11.17', 'typescript': '5.9.3' }
+  dependencies: { [library]: 'file:./' + packed.filename, ...(two ? { 'solid-js': '2.0.6', '@solidjs/web': '2.0.6' } : { 'solid-js': '1.9.21' }) },
+  devDependencies: { ...(two ? { 'vite': '8.4.6', '@solidjs/vite-plugin': '3.0.1' } : { 'vite': '7.3.8', 'vite-plugin-solid': '2.11.17' }), 'typescript': '5.9.3' }
 };
 await writeFile(join(dir,'package.json'), JSON.stringify(manifest,null,2));
+if (two) execFileSync(npm, ['install','--prefer-offline','--ignore-scripts','--no-audit','--no-fund'], { cwd: dir, stdio: 'inherit' });
+else {
 // Reuse pinned transitive dependency resolutions, never files from root node_modules.
 const lock = JSON.parse(await readFile(join(root,'package-lock.json'),'utf8'));
 const {peerDependencies,peerDependenciesMeta}=lock.packages[''];
@@ -33,10 +38,14 @@ delete lock.packages['node_modules/playwright-core'];
 delete lock.packages['node_modules/solid-js'].dev;
 await writeFile(join(dir,'package-lock.json'), JSON.stringify(lock,null,2));
 execFileSync(npm, ['ci','--prefer-offline','--ignore-scripts','--no-audit','--no-fund'], { cwd: dir, stdio: 'inherit' });
+}
 
 await writeFile(join(dir,'index.html'), '<!doctype html><meta charset="utf-8"><title>Clean package smoke test</title><div id="app"></div><script type="module" src="/main.tsx"></script>');
-await writeFile(join(dir,'vite.config.mjs'), "import solid from 'vite-plugin-solid';\nexport default {plugins:[solid()],base:'/fixture/sub/',build:{target:'es2022'}};\n");
-await writeFile(join(dir,'main.tsx'), `import { render } from 'solid-js/web';
+await writeFile(join(dir,'vite.config.mjs'), `import solid from '${two ? '@solidjs/vite-plugin' : 'vite-plugin-solid'}';
+import { defaultClientConditions } from 'vite';
+export default {plugins:[solid()],base:'/fixture/sub/',build:{target:'es2022'}${two ? ",resolve:{conditions:['solid-2',...defaultClientConditions]}" : ''}};
+`);
+await writeFile(join(dir,'main.tsx'), `import { render } from '${two ? '@solidjs/web' : 'solid-js/web'}';
 import { createSignal } from 'solid-js';
 import { VirtualList, HeightIndex, type ListHandle } from '${library}';
 declare global { interface Window { consumer?: {handle: ListHandle; totalExample: number}; consumerSettled?: true; configure?: (mode:'auto'|'window',threshold:number)=>void; replaceFirst:(text:string)=>void } }
@@ -59,7 +68,7 @@ render(() => <VirtualList
   onEstimatesSettled={() => { window.consumerSettled = true; }}
 >{item => <div style={{padding:'5px 8px','overflow-wrap':'anywhere'}}>{item().text}</div>}</VirtualList>, document.getElementById('app')!);`);
 
-const tsconf = { compilerOptions: { noEmit:true, strict:true, skipLibCheck:false, target:'ES2022', module:'ESNext', moduleResolution:'Bundler', jsx:'preserve', jsxImportSource:'solid-js' }, include:['main.tsx'] };
+const tsconf = { compilerOptions: { noEmit:true, strict:true, skipLibCheck:false, target:'ES2022', module:'ESNext', moduleResolution:'Bundler', jsx:'preserve', jsxImportSource: two ? '@solidjs/web' : 'solid-js', ...(two && { customConditions: ['solid-2'] }) }, include:['main.tsx'] };
 await writeFile(join(dir,'tsconfig.json'), JSON.stringify(tsconf,null,2));
 execFileSync(process.execPath,[join(dir,'node_modules/typescript/bin/tsc'), '--project', join(dir,'tsconfig.json')], { cwd: dir, stdio: 'inherit' });
 
